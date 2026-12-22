@@ -155,28 +155,60 @@ function allWeek() {
   return s.trim();
 }
 
-/* Le grand titre */
-const JOKES = [
-  (n, t) => `${n}, ${low(t)}. Toujours pas.`, (n, t) => `${t}. ${n} allait le faire.`,
-  (n, t) => `${t}. ${n} mène l'enquête.`, (n, t) => `${t} : 1. ${n} : 0.`
-];
-const CALM = ['Tout est fait. On ne touche à rien.', 'Rien à faire. Personne à disputer.', 'Tout est fait. Oui, vraiment.'];
+/* Les objets de la maison ont un avis. Dessins en SVG, regard blasé. */
+const INK = '#23124f';
+const face = (x, y, skin, m = 'flat', g = 24) => `<g stroke="${INK}" stroke-width="5" stroke-linecap="round" stroke-linejoin="round">${[x - g, x + g].map(c => `<circle cx="${c}" cy="${y}" r="15" fill="#fff"/><circle cx="${c + 5}" cy="${y + 4}" r="4.5" fill="${INK}" stroke="none"/><path d="M${c - 15} ${y}A15 15 0 0 1 ${c + 15} ${y}Z" fill="${skin}"/>`).join('')}<path d="${m === 'none' ? '' : m === 'flat' ? `M${x - 12} ${y + 30}H${x + 14}` : m === 'sad' ? `M${x - 13} ${y + 34}Q${x} ${y + 24} ${x + 13} ${y + 34}` : `M${x - 14} ${y + 27}Q${x + 4} ${y + 38} ${x + 16} ${y + 24}`}" fill="none"/></g>`;
+const o = `stroke="${INK}" stroke-width="6" stroke-linejoin="round" stroke-linecap="round"`;
+const PICS = {
+  trash: () => `<path d="M62 62Q52 30 78 34Q86 12 108 26Q134 14 138 40Q156 44 146 64Z" fill="#5fd6a8" ${o}/><path d="M124 38Q150 6 168 26Q160 28 152 44Q166 44 170 58Q152 56 140 62" fill="#ffd23f" ${o}/><path d="M44 66H160L148 184H56Z" fill="#8f7bff" ${o}/><rect x="36" y="54" width="132" height="20" rx="8" fill="#b3a5ff" ${o}/>${face(102, 112, '#8f7bff')}<g class="fly" fill="${INK}"><circle cx="40" cy="28" r="4"/><circle cx="178" cy="84" r="4"/><circle cx="60" cy="10" r="3"/></g>`,
+  dishes: () => `<path d="M126 14H166V34Q166 50 146 50T126 34Z" fill="#ff6f9c" ${o}/><path d="M166 20Q182 20 180 32T164 40" fill="none" ${o}/><path d="M52 50H156Q150 70 104 70T52 50Z" fill="#8fd0ff" ${o}/><path d="M40 72H150Q144 92 95 92T40 72Z" fill="#ffd23f" ${o}/><path d="M56 94H164Q158 112 110 112T56 94Z" fill="#fff" ${o}/><path d="M34 114H158V160Q158 186 132 186H60Q34 186 34 160Z" fill="#ff8a5c" ${o}/><path d="M158 126H190" ${o} stroke-width="13"/>${face(96, 138, '#ff8a5c', 'sad')}`,
+  sock: () => `<path d="M70 14H138V104Q138 118 150 126L172 142Q190 158 176 176Q164 190 144 180L84 146Q70 138 70 120Z" fill="#ff6f9c" ${o}/><path d="M70 14H138V40H70Z" fill="#fff" ${o}/><path d="M172 142Q190 158 176 176Q164 190 144 180Q142 156 172 142Z" fill="#ffd23f" ${o}/>${face(104, 72, '#ff6f9c', 'flat', 18)}<path d="M36 40Q26 50 36 60T36 80M24 104Q14 114 24 124T24 144" fill="none" ${o}/>`,
+  room: () => `<path d="M58 40L146 22L156 60L68 78Z" fill="#ffd9a0" ${o}/><circle cx="108" cy="50" r="13" fill="#ff6f5c" ${o}/><path d="M18 184Q10 128 52 116Q60 76 104 78Q150 72 158 114Q198 124 186 184Z" fill="#8fb4ff" ${o}/><path d="M40 128Q60 140 70 126M150 124Q164 138 176 134" fill="none" ${o}/><path d="M14 184Q14 160 40 162L66 174Q74 184 66 184Z" fill="#5fd6a8" ${o}/>${face(108, 118, '#8fb4ff', 'smug')}`,
+  roll: () => `<path d="M58 34V166A44 18 0 0 0 146 166V34Z" fill="#d9b48c" ${o}/><ellipse cx="102" cy="34" rx="44" ry="17" fill="#8a5f38" ${o}/><path d="M58 132L78 142L92 134L112 146L128 136L146 144V166A44 18 0 0 1 58 166Z" fill="#fff" ${o}/>${face(102, 84, '#d9b48c', 'sad', 20)}`,
+  dust: () => `<path d="M100 26L112 40L130 28L134 46L156 42L152 62L174 66L162 82L182 96L164 106L174 126L154 130L156 152L136 148L128 168L112 156L98 172L86 156L68 166L64 148L42 150L46 130L26 124L38 106L20 94L38 82L28 64L48 62L46 40L66 46L72 28L88 40Z" fill="#c9bfe6" ${o}/>${face(100, 90, '#c9bfe6', 'smug')}<path d="M56 182H150" ${o}/>`,
+  pet: () => `<path d="M46 44Q14 40 20 92Q24 112 44 104ZM154 44Q186 40 180 92Q176 112 156 104Z" fill="#a8623a" ${o}/><path d="M42 84Q42 30 100 30T158 84V124Q158 172 100 172T42 124Z" fill="#f0b27a" ${o}/>${face(100, 82, '#f0b27a', 'none')}<ellipse cx="100" cy="122" rx="15" ry="10" fill="${INK}"/><path d="M84 146H118" ${o}/><path d="M104 148V160Q112 172 120 160V148Z" fill="#ff6f9c" ${o}/>`,
+  fridge: () => `<rect x="48" y="12" width="104" height="172" rx="14" fill="#7fe0d0" ${o}/><path d="M48 70H152M136 34V54" fill="none" ${o}/><rect x="62" y="28" width="30" height="26" fill="#ffd23f" ${o}/>${face(96, 112, '#7fe0d0', 'sad')}<path d="M62 184V194M138 184V194" ${o}/>`,
+  plant: () => `<path d="M100 116Q100 60 56 58Q30 58 26 96M100 116Q104 44 146 52Q172 58 174 100M100 112Q92 60 104 22" fill="none" ${o}/><path d="M26 96Q10 116 26 136Q42 116 26 96ZM174 100Q158 120 174 140Q190 120 174 100Z" fill="#c6d94f" ${o}/><path d="M104 22Q84 10 88 -4Q110 0 104 22Z" fill="#5fd6a8" ${o}/><path d="M50 112H150L138 186H62Z" fill="#ff8a5c" ${o}/>${face(100, 138, '#ff8a5c', 'sad', 22)}`,
+  note: () => `<path d="M34 34L160 22L172 148L138 180L46 170Z" fill="#ffe066" ${o}/><path d="M172 148L142 146L138 180Z" fill="#ffb938" ${o}/><path d="M78 14L120 10L122 36L80 40Z" fill="#8fd0ff" ${o}/>${face(102, 90, '#ffe066')}`,
+  sofa: () => `<path d="M34 126V60Q34 34 62 34H138Q166 34 166 60V126Z" fill="#ff8fb4" ${o}/><path d="M12 98Q12 78 32 78T52 98V122H148V98Q148 78 168 78T188 98V166H12Z" fill="#ff6f9c" ${o}/><path d="M28 166V184M172 166V184" ${o}/><g ${o}><path d="M54 56H98V66Q98 82 78 82T54 66ZM106 56H150V66Q150 82 128 82T106 66Z" fill="${INK}"/><path d="M98 58H106" fill="none"/></g><path d="M84 138Q104 152 120 134" fill="none" ${o}/>`
+};
+const KIND = [['trash', /poubelle|tri\b|verre|déchet|ordure/i], ['roll', /toilet|wc|salle de bain|douche/i], ['dishes', /vaissel|table|dîner|repas|cuisin/i], ['sock', /linge|lessive|draps|repass|étend/i], ['room', /chambre|rang/i], ['dust', /aspi|ménage|balai|sol\b|poussi|vitre/i], ['pet', /chien|chat|liti/i], ['fridge', /course|pain|frigo/i], ['plant', /pelouse|jardin|plante|tond/i]];
+const kindOf = n => KIND.find(k => k[1].test(n))?.[0] || 'note';
+const SAYS = {
+  trash: [['Je commence à avoir une odeur.', "J'abrite un écosystème, maintenant.", 'On me voit, ou pas du tout ?'], ['Je sors ce soir. En principe.', "J'ai mis mon plus beau sac."]],
+  dishes: [['On attaque le troisième étage.', 'La tour de Pise, amateur.', "J'ai besoin d'un permis de construire."], ["J'ai essayé de me laver seule. Échec.", 'Je trempe. Depuis combien de temps, déjà ?']],
+  sock: [['Je tiens debout toute seule. Mauvais signe.', 'Ma jumelle a refait sa vie sans moi.'], ['Le panier est à deux mètres. Courage.', "Je ne suis pas de la déco."]],
+  room: [['Des archéologues ont appelé.', 'Il y a un sol, dessous. Rumeur non confirmée.'], ["Je suis un tas. J'ai des ambitions.", 'La chaise, elle, a renoncé.']],
+  roll: [['Vide. Et personne n\'a rien vu.', 'Je suis un rouleau de carton, maintenant.'], ["Un jour, quelqu'un me remplacera.", "Dites que c'était déjà vide, tiens."]],
+  dust: [["J'ai fondé une famille.", 'On va bientôt demander un loyer.'], ['Ne vous dérangez pas, je m\'installe.', "L'aspirateur, c'est le truc dans le placard."]],
+  pet: [["Je me retiens. J'ai ma dignité.", 'Je vais finir par y aller sans vous.'], ["Je suis prêt depuis six heures, moi.", 'On y va ? Et là ? Et là ?']],
+  fridge: [['Il me reste une moutarde et des regrets.', "J'éclaire du vide."], ['Un citron. Voilà le menu.', "M'ouvrir dix fois n'y changera rien."]],
+  plant: [['Je ne me sens pas très bien.', "Vert, c'était ma couleur."], ["De l'eau ? Non ? D'accord.", 'Je pousse, moi, au moins.']],
+  note: [['Je suis collé là depuis un moment.', "J'ai perdu mon collant à attendre."], ["Je ne suis pas une suggestion.", "Lisez-moi. C'est tout ce que je demande."]],
+  sofa: [['Profitez. Ça ne va pas durer.', "Tout est fait. J'ai vérifié deux fois.", "Enfin quelqu'un qui me comprend."]]
+};
+const pic = k => `<svg class="pic" viewBox="0 -8 200 206" aria-hidden="true">${PICS[k]()}</svg>`;
+const STAMPS = ['FAIT !', 'MIRACLE', 'HISTORIQUE', 'ON A VU', 'RESPECT'];
+function stamp(w) { const d = document.createElement('div'); d.className = 'stamp'; d.setAttribute('aria-hidden', 'true'); d.innerHTML = `<b>${w}</b>`; document.body.append(d); setTimeout(() => d.remove(), 1300); }
+
+/* Le haut de page */
 const pickOf = (l, k = '') => l[[...(today() + k)].reduce((a, c) => a + c.charCodeAt(0), 0) % l.length];
 function drawTop() {
-  const T = $('top'), bar = `<div class="bar w"><b>À qui le tour ?</b><span>${esc(S.name)}</span></div>`;
-  if (!S.ready) { T.innerHTML = `<div class="w big"><h1>Arrêtez de répéter.</h1><p>Chacun sait ce qu'il a à faire, quand, et ce qu'il y gagne. L'appli tient les comptes, vous gardez votre voix.</p></div>`; return; }
-  if (tab !== 'todo') { T.innerHTML = bar + `<div class="w big"><h1>${{ week: 'Le calendrier', stats: 'Les faits', home: 'La maison' }[tab]}</h1>${tab === 'stats' ? '<p>Qui fait quoi, pour de vrai, sur 30 jours.</p>' : ''}</div>`; return; }
-  const l = sorted(S.tasks), late = l.filter(t => gap(t.due) < 0), now = l.filter(t => gap(t.due) === 0), a = late[0];
-  const h = a ? pickOf(JOKES, a.id)(nameOf(a.turn), a.name) : now.length > 1 ? `${now.length} tâches aujourd'hui. Zéro débat.` : now.length ? `Plus qu'une. ${nameOf(now[0].turn)}, au hasard.` : l.length ? pickOf(CALM) : 'Aucune tâche. Suspect.';
-  const s = a ? `${cap(when(a))}${late.length > 1 ? `, et ${pl(late.length - 1, 'autre')} en retard` : ''}.` : !now.length && l[0] ? `Prochain tour : ${nameOf(l[0].turn)}, ${low(l[0].name)}, ${when(l[0])}.` : '';
-  T.innerHTML = bar + `<div class="w big"><h1>${esc(h)}</h1><p>${esc(s)}</p></div>`;
+  const T = $('top'), bar = S.ready ? `<div class="bar w"><b>À qui le tour ?</b><span>${esc(S.name)}</span></div>` : '';
+  const show = (c, k, q, h, s) => { T.className = c; T.innerHTML = bar + `<div class="w hero"><div class="talk">${pic(k)}<p class="bub">${esc(q)}</p></div><h1>${esc(h)}</h1>${s ? `<p>${esc(s)}</p>` : ''}</div>`; };
+  if (!S.ready) return show('hot', 'trash', 'Ça fait trois fois qu\'on vous le demande.', 'Arrêtez de répéter.', "Chacun sait ce qu'il a à faire, quand, et ce qu'il y gagne. L'appli tient les comptes, vous gardez votre voix.");
+  if (tab !== 'todo') { const x = { week: ['sky', 'note', 'Le calendrier'], stats: ['vio', 'dust', 'Les faits'], home: ['sun', 'sofa', 'La maison'] }[tab]; T.className = x[0]; T.innerHTML = bar + `<div class="w sub"><h1>${x[2]}</h1>${pic(x[1])}</div>`; return; }
+  const l = sorted(S.tasks), late = l.filter(t => gap(t.due) < 0), now = l.filter(t => gap(t.due) === 0), a = late[0], b = now[0];
+  if (a) { const k = kindOf(a.name); show('hot', k, pickOf(SAYS[k][0], a.id), `${nameOf(a.turn)}, on t'attend.`, `${a.name}, ${when(a)}.${late.length > 1 ? ` Et ${pl(late.length - 1, 'autre')} en retard.` : ''}`); }
+  else if (b) { const k = kindOf(b.name); show('sun', k, pickOf(SAYS[k][1], b.id), now.length > 1 ? `${now.length} tâches. Zéro débat.` : `${nameOf(b.turn)}, plus que toi.`, `On commence par : ${low(b.name)}, ${nameOf(b.turn)}.`); }
+  else show('mint', 'sofa', l.length ? pickOf(SAYS.sofa[0]) : 'Aucune tâche ? Suspect.', l.length ? 'Tout est fait !' : 'Rien à faire', l[0] ? `Prochain tour : ${nameOf(l[0].turn)}, ${low(l[0].name)}, ${when(l[0])}.` : '');
 }
 const jk = k => `<span class="jk" role="img" aria-label="${pl(Math.max(0, k.left), 'joker')} sur ${k.all}">${Array.from({ length: k.all }, (_, i) => `<i class="${i < k.left ? '' : 'off'}">J</i>`).join('')}</span>`;
 function band(p) {
   const l = sorted(S.tasks.filter(t => t.turn === p.id)), d = l.filter(t => gap(t.due) <= 0), nx = l.find(t => gap(t.due) > 0), k = deal(p), inn = here(p, today()), b = !inn && back(p);
   return `<section class="band ${inn ? '' : 'out'}" style="--c:${colorOf(p.id)}"><div class="w"><div class="bh"><h2>${esc(p.name)}</h2>${k && inn && k.all ? jk(k) : ''}</div>
     ${!inn ? `<p>Pas là${b ? `, retour ${esc(on(b))}` : ''}. Aucun tour en attendant.</p>` : k ? `<p>${esc(dealText(p))}</p>` : ''}
-    ${d.map(t => `<div class="job ${gap(t.due) < 0 ? 'late' : ''}"><button class="tx" data-a="open" data-id="${t.id}"><b>${esc(t.name)}</b><span>${esc(when(t))}${t.rem ? `, rappelé ${t.rem} fois` : ''}</span></button><button class="ok" data-a="done" data-id="${t.id}" aria-label="${esc(t.name)} : fait">Fait</button><button class="no" data-a="miss" data-id="${t.id}" aria-label="${esc(t.name)} : pas fait">Pas fait</button></div>`).join('')}
+    ${d.map(t => `<div class="job ${gap(t.due) < 0 ? 'late' : ''}"><button class="tx" data-a="open" data-id="${t.id}"><b>${esc(t.name)}</b><span>${gap(t.due) < 0 ? `<em>${esc(cap(when(t)))}</em>` : esc(cap(when(t)))}${t.rem ? ` Rappelé ${t.rem} fois.` : ''}</span></button><button class="ok" data-a="done" data-id="${t.id}" aria-label="${esc(t.name)} : fait">Fait</button><button class="no" data-a="miss" data-id="${t.id}" aria-label="${esc(t.name)} : pas fait">Pas fait</button></div>`).join('')}
     ${inn && !d.length ? `<p class="free">Rien aujourd'hui.${nx ? ` Prochain tour : ${esc(low(nx.name))}, ${esc(when(nx))}.` : ''}</p>` : ''}
     ${inn ? `<button class="lk" data-a="send" data-id="${p.id}">Lui envoyer sa semaine</button>` : ''}</div></section>`;
 }
@@ -319,7 +351,7 @@ function finish(t, keep) {
 function markDone(t, by) {
   const old = copy(S), other = by !== t.turn;
   if (other) { note(t, t.turn, 'miss', `fait par ${nameOf(by)}`); note(t, by, 'ok'); } else note(t, by, t.due < today() ? 'late' : 'ok');
-  const n = finish(t); close(); commit();
+  const n = finish(t); close(); commit(); stamp(STAMPS[S.log.length % STAMPS.length]);
   toast((other ? `Noté. Merci ${nameOf(by)}.` : YES[S.log.length % YES.length]) + (n ? ` Ensuite : ${nameOf(n[1])}, ${on(n[0])}.` : ''), old);
 }
 function markMiss(t, ex) {
