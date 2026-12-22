@@ -353,12 +353,14 @@ const bellCard = () => !window.PUSH_ON || !H.cur || rev === null || bellOn() ? '
 /* Partage */
 const link = x => `${location.origin}${location.pathname}#maison=${x}`;
 const bellBtn = () => window.PUSH_ON && H.cur ? `<button class="alt full" data-a="${bellOn() ? 'unbell' : 'bell'}">${bellOn() ? 'Couper les notifications ici' : 'Activer les notifications ici'}</button>` : '';
+/* Qui vérifie qu'une tâche est vraiment faite */
+const trust = o => `<div class="trust">${[['', 'Je vérifie', 'La personne dit « C\'est fait ». Vous allez voir, puis vous touchez « Valider » ou « Refuser ». Conseillé en famille.', !o], ['1', 'On se fait confiance', 'La personne coche, et c\'est réglé. Tout le monde peut aussi modifier les tâches et les tours. Plutôt pour un couple ou une coloc.', o]].map(([v, t, d, p]) => `<button data-a="so" data-id="${v}" aria-pressed="${!!p}"><b>${t}</b><small>${d}</small></button>`).join('')}</div>`;
 function homes() {
   if (!window.NET) return '';
   const ids = Object.keys(H.list), h = H.cur && home();
   const con = Object.entries(members).map(([u, p]) => `<div class="row">${person(p) ? chip(p) : ''}<span class="n">${esc(person(p)?.name || 'En visite')}<small>${u === uid ? 'Ce téléphone' : 'Connecté'}${window.PUSH_ON ? bells[u] ? ', notifications activées' : ', notifications coupées' : ''}</small></span></div>`).join('');
   return `<h2>Le partage</h2>${!h ? '<p>Chacun voit ses tâches sur son téléphone et dit quand c\'est fait.</p><div class="acts"><button class="go full" data-a="share1">Partager la maison</button></div>'
-    : `${con}<div class="acts"><button class="go full" data-a="invite">Inviter quelqu'un</button>${can() ? bellBtn() : ''}${h.k ? '<button class="alt full" data-a="inviteG">Lien pour gérer la maison</button>' : ''}${h.mgr ? `<button class="alt full" data-a="mode">${S.open ? 'Chacun coche soi-même' : 'Je valide ce qui est fait'} : changer</button><button class="bad full" data-a="kill">Supprimer la maison partagée</button>` : '<button class="bad full" data-a="leave">Quitter sur ce téléphone</button>'}</div>`}
+    : `${con}<div class="acts"><button class="go full" data-a="invite">Inviter quelqu'un</button>${can() ? bellBtn() : ''}${h.k ? '<button class="alt full" data-a="inviteG">Lien pour gérer la maison</button>' : ''}${h.mgr ? `<button class="alt full" data-a="mode">Qui vérifie ? ${S.open ? 'Personne' : 'Ceux qui gèrent'}</button><button class="bad full" data-a="kill">Supprimer la maison partagée</button>` : '<button class="bad full" data-a="leave">Quitter sur ce téléphone</button>'}</div>`}
     ${ids.length > (h ? 1 : 0) || h ? `<h2>Vos maisons</h2><div class="chips">${ids.map(i => `<button data-a="go" data-id="${i}" aria-pressed="${i === H.cur}">${esc(H.list[i].name || 'Maison partagée')}</button>`).join('')}<button data-a="go" data-id="" aria-pressed="${!H.cur}">${h ? 'Une autre, sur ce téléphone' : 'Celle de ce téléphone'}</button></div>` : ''}
     <button class="lk" data-a="paste">Rejoindre une maison avec un lien</button>`;
 }
@@ -575,12 +577,12 @@ const ACT = {
   async say(t, v) { try { await window.NET.claim(H.cur, t.id, v); return true; } catch (e) { toast("Pas de connexion : rien n'a été envoyé."); } },
   share1() {
     if (!S.people.length) return toast("Ajoutez d'abord les prénoms.");
-    open(`<h2>Partager la maison</h2><p>Chacun aura la maison sur son téléphone, sans compte à créer.</p><label for="sm">Qui êtes-vous ?</label><select id="sm">${S.people.map(p => `<option value="${p.id}">${esc(p.name)}</option>`).join('')}<option value="">Je gère, sans avoir de tour</option></select>
-      <label for="so">Quand une tâche est faite</label><select id="so"><option value="">Je valide (recommandé en famille)</option><option value="1">Chacun coche soi-même (coloc, couple)</option></select>
+    open(`<h2>Partager la maison</h2><p>Chacun verra ses tâches sur son propre téléphone. Vous lui envoyez un lien, il n'y a pas de compte à créer.</p><label for="sm">Qui êtes-vous ?</label><select id="sm">${S.people.map(p => `<option value="${p.id}">${esc(p.name)}</option>`).join('')}<option value="">Je ne suis pas dans la liste</option></select>
+      <p class="lab">Quand quelqu'un dit « C'est fait »</p>${trust(false)}
       <p class="mute" style="margin-top:14px">Les prénoms, les tâches et l'historique seront enregistrés en ligne. Toute personne qui a le lien peut les voir.</p><div class="acts"><button class="go full" data-a="share2">Créer le lien</button></div>`);
   },
   async share2(_, b) {
-    const me = $('sm').value; S.open = !!$('so').value; b.disabled = true; b.textContent = 'Un instant…';
+    const me = $('sm').value; S.open = D.querySelector('[data-a=so][aria-pressed=true]').dataset.id === '1'; b.disabled = true; b.textContent = 'Un instant…';
     try {
       const { id, k } = await window.NET.create(S, me); H.list[id] = { k, me, mgr: true, name: S.name }; H.cur = id; H.fresh = true; saveH();
       localStorage.setItem(`${KEY}:${id}`, JSON.stringify(S)); localStorage.removeItem(KEY); location.reload();
@@ -588,7 +590,9 @@ const ACT = {
   },
   invite() { shareSheet('Inviter dans la maison', `Voilà nos tâches à la maison. Ouvre le lien et choisis ton prénom, c'est tout :\n${link(H.cur)}`); },
   inviteG() { open(`<h2>Lien pour gérer</h2><p>Il permet de tout modifier et de valider. À garder pour vous, ou à envoyer à l'autre adulte de confiance. Il sert aussi à retrouver la maison sur un nouveau téléphone.</p><div class="msg" id="msg">${esc(link(`${H.cur}.${home().k}`))}</div><div class="acts"><button class="go full" data-a="copy">Copier le lien</button></div>`); },
-  mode() { S.open = !S.open; commit(); toast(S.open ? 'Chacun coche soi-même. La confiance règne.' : "C'est vous qui validez."); },
+  so(id) { D.querySelectorAll('[data-a=so]').forEach(b => b.setAttribute('aria-pressed', b.dataset.id === id)); },
+  mode() { open(`<h2>Qui vérifie ?</h2><p class="lab">Quand quelqu'un dit « C'est fait »</p>${trust(S.open)}<div class="acts"><button class="go full" data-a="mode2">Enregistrer</button></div>`); },
+  mode2() { S.open = D.querySelector('[data-a=so][aria-pressed=true]').dataset.id === '1'; close(); commit(); toast(S.open ? 'On se fait confiance. Chacun coche soi-même.' : "C'est vous qui vérifiez."); },
   async iam(pid) {
     const { id, k, name } = joining;
     try { await window.NET.member(id, pid); } catch (e) { return toast('Ça n\'a pas marché. Réessayez.'); }
