@@ -1,0 +1,26 @@
+# À qui le tour ?
+
+> Application web gratuite, en français, pour répartir les tâches ménagères en famille, en couple ou en colocation. Aucun compte à créer, rien à télécharger.
+
+## Ce que fait l'application
+
+- **Tours automatiques** : chaque tâche passe à la personne suivante une fois faite.
+- **Garde alternée** : jours de présence sur deux semaines, semaines paires et impaires, vacances. Les absents ne reçoivent pas de tour.
+- **Tâches régulières ou uniques**, calendrier sur 7 jours, au mois et sur 12 mois.
+- **Deal facultatif** : une récompense par semaine et des jokers.
+- **Rappels et planning** à envoyer par WhatsApp, tirage au sort, bilan sur 30 jours, palmarès des excuses.
+- Les données restent sur l'appareil de l'utilisateur. Pas de synchronisation entre plusieurs téléphones pour l'instant.
+
+## Informations pratiques
+
+- Prix : gratuit
+- Langue : français
+- Contact : contact@chacunsapart-app.fr
+
+## Pages utiles
+
+- [Présentation](https://alexiakeb.github.io/a-qui-le-tour/presentation/)
+- [Ouvrir l'application](https://alexiakeb.github.io/a-qui-le-tour/)
+- [Politique de confidentialité](https://alexiakeb.github.io/a-qui-le-tour/confidentialite/)
+- [Conditions générales d'utilisation](https://alexiakeb.github.io/a-qui-le-tour/cgu/)
+- [Mentions légales](https://alexiakeb.github.io/a-qui-le-tour/mentions-legales/)

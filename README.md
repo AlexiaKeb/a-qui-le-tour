@@ -12,3 +12,7 @@ Application web pour partager les tâches de la maison. Sans inscription.
 Hébergement : GitHub Pages (Settings → Pages → branche `main`, dossier `/`).
 
 L'encart publicitaire est chargé par une seule ligne à la fin de `index.html`.
+
+Pages : `presentation/`, `mentions-legales/`, `confidentialite/`, `cgu/`, `404.html`.
+
+Au changement de nom de domaine : ajouter le domaine dans Settings → Pages, puis remplacer `https://alexiakeb.github.io/a-qui-le-tour/` par la nouvelle adresse dans tous les fichiers (canonical, Open Graph, sitemap, robots, llms.txt, 404).

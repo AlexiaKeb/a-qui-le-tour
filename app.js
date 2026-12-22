@@ -250,7 +250,7 @@ const VIEWS = {
       <h2>Les tâches</h2>${S.tasks.map(t => `<div class="row"><span class="n">${esc(t.name)}<small>${esc(freq(t))}${t.who.length === 1 ? `, ${esc(nameOf(t.who[0]))}` : ''}</small></span><button class="alt" data-a="edit" data-id="${t.id}" aria-label="Modifier ${esc(t.name)}">Modifier</button></div>`).join('')}
       <div class="acts"><button class="alt full" data-a="edit" data-id="">Ajouter une tâche</button></div>
       <h2>Le nom de la maison</h2><input id="hname" maxlength="40" value="${esc(S.name)}" aria-label="Nom de la maison" placeholder="Chez nous, l'hôtel gratuit…">
-      <p class="mute" style="margin-top:26px">Vos données restent sur cet appareil. Elles ne sont envoyées nulle part.</p><button class="bad" style="padding:0" data-a="reset">Tout effacer et recommencer</button>`;
+      <p class="mute" style="margin-top:26px">Vos données restent sur cet appareil. Elles ne sont envoyées nulle part.</p><button class="bad" style="padding:0" data-a="reset">Tout effacer et recommencer</button>${LINKS}`;
   }
 };
 
@@ -310,11 +310,12 @@ function persSheet() {
 const grab = () => { ed.name = $('en').value.trim(); if ($('rw')) { ed.reward = $('rw').value.trim(); ed.jokers = +$('jn').value; } };
 const redo = f => { grab(); f(ed); persSheet(); };
 
+const LINKS = `<p class="links"><a href="presentation/">À propos</a> · <a href="mentions-legales/">Mentions légales</a> · <a href="confidentialite/">Confidentialité</a> · <a href="cgu/">CGU</a> · <a href="mailto:contact@chacunsapart-app.fr?subject=%C3%80%20QUI%20LE%20TOUR%20-%20Demande%20d%E2%80%99informations">Contact</a></p>`;
 function setup() {
   const pick = S.pick || (S.pick = []);
   return `<h2>Qui participe ?</h2><p class="mute">Mettez-vous dans la liste, ou pas : l'appli marche dans les deux cas. Garde alternée et deal se règlent ensuite.</p>${people()}
     <h2>Ce qui ne se fait pas tout seul</h2><div class="chips">${PRESETS.map(p => `<button data-a="pick" data-id="${esc(p[0])}" aria-pressed="${pick.includes(p[0])}">${esc(p[0])}</button>`).join('')}</div>
-    <div class="acts"><button class="go full" data-a="start">C'est écrit, on y va</button><button class="full" data-a="demo">Voir un exemple</button></div>`;
+    <div class="acts"><button class="go full" data-a="start">C'est écrit, on y va</button><button class="full" data-a="demo">Voir un exemple</button></div>${LINKS}`;
 }
 const NAV = [['todo', "Aujourd'hui", 'M4 12l5 5L20 6'], ['week', 'Calendrier', 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4'], ['stats', 'Les faits', 'M4 6h10M4 12h16M4 18h6'], ['home', 'Maison', 'M4 11l8-7 8 7v9H4zM10 20v-6h4v6']];
 function draw() {

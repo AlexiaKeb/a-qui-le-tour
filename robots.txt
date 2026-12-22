@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://alexiakeb.github.io/a-qui-le-tour/sitemap.xml
