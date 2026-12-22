@@ -7,7 +7,7 @@ Application web pour partager les tâches de la maison. Sans inscription.
 - Rappels neutres à envoyer par WhatsApp, tirage au sort, palmarès des excuses.
 - Garde alternée : jours de présence sur 2 semaines, semaines paires et impaires, vacances.
 - Tâches régulières (jours, semaines, mois, année) ou uniques. Calendrier 7 jours, mois, année.
-- Les données restent sur l'appareil (localStorage).
+- Sans partage, les données restent sur l'appareil (localStorage). Maison partagée : Firebase (Firestore et connexion anonyme), voir `config.js`, `sync.js` et `firestore.rules`.
 
 Hébergement : GitHub Pages (Settings → Pages → branche `main`, dossier `/`).
 

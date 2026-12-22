@@ -9,7 +9,7 @@
 - **Tâches régulières ou uniques**, calendrier sur 7 jours, au mois et sur 12 mois.
 - **Deal facultatif** : une récompense par semaine et des jokers.
 - **Rappels et planning** à envoyer par WhatsApp, tirage au sort, bilan sur 30 jours, palmarès des excuses.
-- Les données restent sur l'appareil de l'utilisateur. Pas de synchronisation entre plusieurs téléphones pour l'instant.
+- **Partage facultatif** : un lien, chacun choisit son prénom et dit « C'est fait », une personne qui gère valide. Sans partage, les données restent sur l'appareil.
 
 ## Informations pratiques
 
