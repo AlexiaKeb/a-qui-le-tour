@@ -1,5 +1,5 @@
 /* À qui le tour ? — les tâches de la maison, sans répéter dix fois.
-   Tout est enregistré sur l'appareil (localStorage). Aucune donnée n'est envoyée. */
+   Tout est enregistré sur l'appareil (localStorage). Si la maison est partagée, elle passe aussi par Firebase (sync.js). */
 {
 const KEY = 'a-qui-le-tour-v1';
 const $ = i => document.getElementById(i);
@@ -43,11 +43,55 @@ const low = s => /^[A-ZÀ-Ý][a-zà-ÿ]/.test(s) ? s[0].toLowerCase() + s.slice(
 /* Données */
 const blank = () => ({ v: 1, name: '', people: [], tasks: [], log: [], ready: false });
 let S = blank(), tab = 'todo', undo = null, saveFailed = false;
-try { const x = JSON.parse(localStorage.getItem(KEY)); if (x && x.v === 1) S = x; } catch (e) {}
+/* Maisons : H.cur = maison partagée affichée, ou '' pour celle de cet appareil */
+const HK = 'a-qui-le-tour-maisons';
+let H = { cur: '', list: {} };
+try { const x = JSON.parse(localStorage.getItem(HK)); if (x?.list) H = x; } catch (e) {}
+if (!window.NET || !H.list[H.cur]) H.cur = '';
+const saveH = () => { try { localStorage.setItem(HK, JSON.stringify(H)); } catch (e) {} };
+const SK = H.cur ? `${KEY}:${H.cur}` : KEY, home = () => H.list[H.cur];
+let rev = null, claims = {}, members = {}, uid = '', drops = [], waiting = 0, last = null, queue = Promise.resolve();
+const can = () => !H.cur || home().mgr || S.open;
+const mine = () => H.cur ? home().me : '';
+const claimOf = t => H.cur && claims[t.id]?.due === t.due ? claims[t.id] : null;
+try { const x = JSON.parse(localStorage.getItem(SK)); if (x && x.v === 1) S = x; } catch (e) {}
 if (S.pick) S.pick = S.pick.filter(x => typeof x === 'string');
 /* Un deal, c'est une récompense choisie (p.reward). N'importe qui peut en avoir un. */
 S.people.forEach(p => { if (p.role === 'adulte') delete p.reward; delete p.role; });
-const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); saveFailed = false; } catch (e) { saveFailed = true; } };
+const cache = () => { try { localStorage.setItem(SK, JSON.stringify(S)); saveFailed = false; } catch (e) { saveFailed = true; } };
+const save = () => { cache(); if (H.cur) push(); };
+function push() {
+  if (!can()) return;
+  if (rev === null) return toast('Connexion en cours. Réessayez dans un instant.');
+  const s = copy(S), d = drops; drops = []; waiting++;
+  queue = queue.then(async () => { rev = await window.NET.push(H.cur, s, rev, d); })
+    .catch(e => toast(e.message === 'conflict' ? 'La maison vient de changer sur un autre téléphone. Regardez et recommencez.' : "Pas de connexion : rien n'a été enregistré."))
+    .finally(() => { if (!--waiting && last) adopt(last); });
+}
+/* Les données reçues viennent d'autres téléphones : on ne garde que ce qu'on attend, au bon format */
+const str = (x, n) => typeof x === 'string' ? x.slice(0, n) : '', num = x => Number.isFinite(+x) ? +x : 0, ident = x => /^\w{1,40}$/.test(x) ? x : '', day = x => /^\d{4}-\d\d-\d\d$/.test(x) ? x : today();
+const arr = x => Array.isArray(x) ? x : [], obj = x => x && typeof x === 'object' ? Object.entries(x) : [];
+function tidy(d) {
+  const people = arr(d.people).filter(p => ident(p.id)).map(p => ({ id: p.id, name: str(p.name, 20), c: num(p.c), away: !!p.away, ...(p.reward ? { reward: str(p.reward, 50), jokers: num(p.jokers) } : {}), ...(p.rot ? { rot: { on: arr(p.rot.on).slice(0, 14).map(num), ...(p.rot.iso ? { iso: true } : { from: day(p.rot.from) }) } } : {}), ...(p.exc ? { exc: arr(p.exc).map(e => ({ from: day(e.from), to: day(e.to), here: !!e.here })) } : {}) }));
+  const has = id => people.some(p => p.id === id);
+  const tasks = arr(d.tasks).filter(t => ident(t.id) && has(t.turn)).map(t => ({ id: t.id, name: str(t.name, 40), every: num(t.every), due: day(t.due), turn: t.turn, who: arr(t.who).filter(has), wd: arr(t.wd).map(num), dom: num(t.dom), hour: num(t.hour), rem: num(t.rem), no: num(t.no) })).filter(t => t.who.includes(t.turn) && (t.every !== 100 || t.wd.some(i => i >= 0 && i < 7)) && t.every >= 0);
+  const log = arr(d.log).map(x => ({ name: str(x.name, 40), by: ident(x.by), at: day(x.at), due: day(x.due), st: ['ok', 'late', 'miss'].includes(x.st) ? x.st : 'ok', ...(x.ex ? { ex: str(x.ex, 60) } : {}) }));
+  return { name: str(d.name, 40), people, tasks, log, open: !!d.open, rev: num(d.rev), members: Object.fromEntries(obj(d.members).map(([u, p]) => [u, ident(p)])), claims: Object.fromEntries(obj(d.claims).filter(([, c]) => c).map(([k, c]) => [k, { due: day(c.due), at: day(c.at), ...(c.ex ? { ex: str(c.ex, 60) } : {}) }])) };
+}
+function adopt(d) {
+  last = d; if (waiting) return; d = tidy(d);
+  S = { v: 1, ready: true, name: d.name, people: d.people, tasks: d.tasks, log: d.log, open: d.open };
+  claims = d.claims; members = d.members; rev = d.rev; last = null;
+  if (uid in members) home().me = members[uid]; home().name = d.name; saveH(); cache();
+  if (!document.activeElement?.matches('#main input')) stay(draw);
+}
+function connect() {
+  if (!H.cur) return;
+  window.NET.watch(H.cur, (d, mgr, u) => {
+    if (!d) { delete H.list[H.cur]; try { localStorage.removeItem(SK); } catch (e) {} H.cur = ''; saveH(); location.reload(); return; }
+    uid = u; home().mgr = mgr; adopt(d);
+  }, () => toast('Connexion perdue. La maison affichée date de la dernière visite.')).catch(() => toast('Pas de connexion. La maison affichée date de la dernière visite.'));
+}
 const person = id => S.people.find(p => p.id === id);
 const nameOf = id => person(id)?.name || 'Ancien membre';
 const colorOf = id => COLORS[(person(id)?.c ?? 7) % COLORS.length];
@@ -87,10 +131,10 @@ function advance(t, d, who, keep) {
   }
   return null;
 }
-const note = (t, by, st, ex) => { S.log.push({ name: t.name, by, at: today(), due: t.due, st, ex }); if (S.log.length > 1500) S.log = S.log.slice(-1500); };
+const note = (t, by, st, ex) => { S.log.push({ name: t.name, by, at: today(), due: t.due, st, ex }); if (S.log.length > 600) S.log = S.log.slice(-600); };
 /* Remet les tours d'aplomb quand quelqu'un est parti. Partir sans avoir fait sa tâche compte quand même. */
 function settle(t) {
-  if (!t.every) return false;
+  if (!t.every || claimOf(t)) return false;
   const late = t.due < today(), ref = late ? today() : t.due, p = person(t.turn);
   if (here(p, ref)) return false;
   if (late && here(p, t.due)) { note(t, t.turn, 'miss', 'parti sans le faire'); t.rem = 0; }
@@ -108,7 +152,7 @@ function plan(t, days) {
 function deal(p) {
   if (!p.reward) return null;
   const mon = monday(today()), all = p.jokers ?? 1;
-  const used = S.log.filter(x => x.by === p.id && x.at >= mon && (x.st === 'miss' || x.st === 'late')).length + S.tasks.filter(t => t.turn === p.id && t.due < today()).length;
+  const used = S.log.filter(x => x.by === p.id && x.at >= mon && (x.st === 'miss' || x.st === 'late')).length + S.tasks.filter(t => t.turn === p.id && t.due < today() && claimOf(t)?.at !== undefined ? claimOf(t).ex || claimOf(t).at > t.due : t.turn === p.id && t.due < today()).length;
   return { used, all, left: all - used, lost: used > all };
 }
 function dealText(p) {
@@ -205,13 +249,20 @@ function drawTop() {
   else show('mint', 'sofa', l.length ? pickOf(SAYS.sofa[0]) : 'Aucune tâche ? Suspect.', l.length ? 'Tout est fait !' : 'Rien à faire', l[0] ? `Prochain tour : ${nameOf(l[0].turn)}, ${low(l[0].name)}, ${when(l[0])}.` : '');
 }
 const jk = k => `<span class="jk" role="img" aria-label="${pl(Math.max(0, k.left), 'joker')} sur ${k.all}">${Array.from({ length: k.all }, (_, i) => `<i class="${i < k.left ? '' : 'off'}">J</i>`).join('')}</span>`;
+function job(t, p) {
+  const c = claimOf(t), b = (a, k, x) => `<button class="${k}" data-a="${a}" data-id="${t.id}" aria-label="${esc(t.name)} : ${x.toLowerCase()}">${x}</button>`;
+  const sub = `${gap(t.due) < 0 ? `<em>${esc(cap(when(t)))}</em>` : esc(cap(when(t)))}${t.rem ? ` Rappelé ${t.rem} fois.` : ''}${t.no ? ' Refusé, à refaire.' : ''}${c ? c.ex ? ` <q>${esc(c.ex)}</q>` : ` <strong>${p.id === mine() ? 'En attente de validation.' : 'Dit que c\'est fait.'}</strong>` : ''}`;
+  const act = can() ? (c && !c.ex ? b('done', 'ok', 'Valider') + b('refuse', 'no', 'Refuser') : b('done', 'ok', 'Fait') + b('miss', 'no', 'Pas fait'))
+    : p.id === mine() ? (c ? b('unclaim', 'no', 'Annuler') : b('claim', 'ok', "C'est fait") + b('plead', 'no', 'Une excuse')) : '';
+  return `<div class="job ${gap(t.due) < 0 ? 'late' : ''}"><button class="tx" data-a="open" data-id="${t.id}"><b>${esc(t.name)}</b><span>${sub}</span></button>${act}</div>`;
+}
 function band(p) {
   const l = sorted(S.tasks.filter(t => t.turn === p.id)), d = l.filter(t => gap(t.due) <= 0), nx = l.find(t => gap(t.due) > 0), k = deal(p), inn = here(p, today()), b = !inn && back(p);
   return `<section class="band ${inn ? '' : 'out'}" style="--c:${colorOf(p.id)}"><div class="w"><div class="bh"><h2>${esc(p.name)}</h2>${k && inn && k.all ? jk(k) : ''}</div>
     ${!inn ? `<p>Pas là${b ? `, retour ${esc(on(b))}` : ''}. Aucun tour en attendant.</p>` : k ? `<p>${esc(dealText(p))}</p>` : ''}
-    ${d.map(t => `<div class="job ${gap(t.due) < 0 ? 'late' : ''}"><button class="tx" data-a="open" data-id="${t.id}"><b>${esc(t.name)}</b><span>${gap(t.due) < 0 ? `<em>${esc(cap(when(t)))}</em>` : esc(cap(when(t)))}${t.rem ? ` Rappelé ${t.rem} fois.` : ''}</span></button><button class="ok" data-a="done" data-id="${t.id}" aria-label="${esc(t.name)} : fait">Fait</button><button class="no" data-a="miss" data-id="${t.id}" aria-label="${esc(t.name)} : pas fait">Pas fait</button></div>`).join('')}
+    ${d.map(t => job(t, p)).join('')}
     ${inn && !d.length ? `<p class="free">Rien aujourd'hui.${nx ? ` Prochain tour : ${esc(low(nx.name))}, ${esc(when(nx))}.` : ''}</p>` : ''}
-    ${inn ? `<button class="lk" data-a="send" data-id="${p.id}">Lui envoyer sa semaine</button>` : ''}</div></section>`;
+    ${inn && can() ? `<button class="lk" data-a="send" data-id="${p.id}">Lui envoyer sa semaine</button>` : ''}</div></section>`;
 }
 const chip = id => `<span class="sq" style="background:${colorOf(id)}"></span>`;
 const line = (a, b, id, r) => `<div class="row">${chip(id)}<span class="n">${esc(a)}<small>${esc(b)}</small></span><span class="mute">${esc(r)}</span></div>`;
@@ -220,7 +271,8 @@ const ST = { ok: 'fait', late: 'fait en retard', miss: 'pas fait' };
 const VIEWS = {
   todo() {
     const w = p => { const l = S.tasks.filter(t => t.turn === p.id && gap(t.due) <= 0); return !here(p, today()) ? 3 : l.some(t => gap(t.due) < 0) ? 0 : l.length ? 1 : 2; };
-    return [...S.people].sort((a, b) => w(a) - w(b)).map(band).join('') + `<div class="w"><div class="acts two"><button class="go full" data-a="draw">Qui s'y colle ? Tirer au sort</button><button class="alt full" data-a="edit" data-id="">Ajouter une tâche régulière</button><button class="alt full" data-a="once" data-id="">Ajouter une tâche unique</button><button class="alt full" data-a="share">Envoyer le planning à tous</button></div></div>`;
+    const m = mine();
+    return [...S.people].sort((a, b) => (b.id === m) - (a.id === m) || w(a) - w(b)).map(band).join('') + (!can() ? '' : `<div class="w"><div class="acts two"><button class="go full" data-a="draw">Qui s'y colle ? Tirer au sort</button><button class="alt full" data-a="edit" data-id="">Ajouter une tâche régulière</button><button class="alt full" data-a="once" data-id="">Ajouter une tâche unique</button><button class="alt full" data-a="share">Envoyer le planning à tous</button>${window.NET && !H.cur ? '<button class="alt full" data-a="share1">Partager la maison</button>' : ''}</div></div>`);
   },
   week() {
     const sw = `<div class="switch" role="group" aria-label="Affichage">${[['week', '7 jours'], ['month', 'Mois'], ['year', 'Année']].map(([k, n]) => `<button data-a="cal" data-id="${k}" aria-pressed="${calMode === k}">${n}</button>`).join('')}</div>`;
@@ -246,13 +298,42 @@ const VIEWS = {
       <h2>Tout ce qui s'est passé</h2>${[...l].reverse().slice(0, 40).map(x => line(x.name, `${nameOf(x.by)}, ${ST[x.st || 'ok']}${x.ex ? ` : ${low(x.ex)}` : ''}`, x.by, gap(x.at) === 0 ? "aujourd'hui" : gap(x.at) === -1 ? 'hier' : fmt(x.at, { day: 'numeric', month: 'short' }))).join('')}`;
   },
   home() {
+    if (!can()) return `<h2>Vous êtes ${esc(person(mine())?.name || 'en visite')}</h2><p>Quand une tâche est faite, touchez « C'est fait ». Quelqu'un qui gère la maison valide.</p><div class="acts"><button class="alt full" data-a="whoami">Changer de prénom</button></div>${homes()}${LINKS}`;
     return `<h2>Les habitants</h2><p class="mute">Le deal, la garde alternée et les vacances se règlent ici.</p>${people()}
       <h2>Les tâches</h2>${S.tasks.map(t => `<div class="row"><span class="n">${esc(t.name)}<small>${esc(freq(t))}${t.who.length === 1 ? `, ${esc(nameOf(t.who[0]))}` : ''}</small></span><button class="alt" data-a="edit" data-id="${t.id}" aria-label="Modifier ${esc(t.name)}">Modifier</button></div>`).join('')}
       <div class="acts"><button class="alt full" data-a="edit" data-id="">Ajouter une tâche</button></div>
       <h2>Le nom de la maison</h2><input id="hname" maxlength="40" value="${esc(S.name)}" aria-label="Nom de la maison" placeholder="Chez nous, l'hôtel gratuit…">
-      <p class="mute" style="margin-top:26px">Vos données restent sur cet appareil. Elles ne sont envoyées nulle part.</p><button class="bad" style="padding:0" data-a="reset">Tout effacer et recommencer</button>${LINKS}`;
+      ${homes()}${H.cur ? '' : `<p class="mute" style="margin-top:26px">Vos données restent sur cet appareil${window.NET ? ' tant que vous ne partagez pas la maison' : ''}.</p>`+'<button class="bad" style="padding:0" data-a="reset">Tout effacer et recommencer</button>'}${LINKS}`;
   }
 };
+
+/* Partage */
+const link = x => `${location.origin}${location.pathname}#maison=${x}`;
+function homes() {
+  if (!window.NET) return '';
+  const ids = Object.keys(H.list), h = H.cur && home();
+  const con = Object.entries(members).map(([u, p]) => `<div class="row">${person(p) ? chip(p) : ''}<span class="n">${esc(person(p)?.name || 'En visite')}<small>${u === uid ? 'Ce téléphone' : 'Connecté'}</small></span></div>`).join('');
+  return `<h2>Le partage</h2>${!h ? '<p>Chacun voit ses tâches sur son téléphone et dit quand c\'est fait.</p><div class="acts"><button class="go full" data-a="share1">Partager la maison</button></div>'
+    : `${con}<div class="acts"><button class="go full" data-a="invite">Inviter quelqu'un</button>${h.k ? '<button class="alt full" data-a="inviteG">Lien pour gérer la maison</button>' : ''}${h.mgr ? `<button class="alt full" data-a="mode">${S.open ? 'Chacun coche soi-même' : 'Je valide ce qui est fait'} : changer</button><button class="bad full" data-a="kill">Supprimer la maison partagée</button>` : '<button class="bad full" data-a="leave">Quitter sur ce téléphone</button>'}</div>`}
+    ${ids.length > (h ? 1 : 0) || h ? `<h2>Vos maisons</h2><div class="chips">${ids.map(i => `<button data-a="go" data-id="${i}" aria-pressed="${i === H.cur}">${esc(H.list[i].name || 'Maison partagée')}</button>`).join('')}<button data-a="go" data-id="" aria-pressed="${!H.cur}">${h ? 'Une autre, sur ce téléphone' : 'Celle de ce téléphone'}</button></div>` : ''}
+    <button class="lk" data-a="paste">Rejoindre une maison avec un lien</button>`;
+}
+/* Ouvre un lien d'invitation : #maison=CODE ou #maison=CODE.CLE pour gérer */
+async function join(hash) {
+  const m = /maison=([a-z0-9]{20})(?:\.([a-z0-9]{24}))?/.exec(hash); if (!m || !window.NET) return false;
+  const [, id, k] = m; history.replaceState(null, '', location.pathname + location.search);
+  if (id === H.cur && !k) return true;
+  open('<h2>On frappe à la porte…</h2>');
+  try {
+    let d = await window.NET.peek(id); if (d) d = tidy(d); if (!d) { open("<h2>Personne ne répond</h2><p>Cette maison n'existe plus. Demandez un nouveau lien.</p>"); return true; }
+    if (k) await window.NET.unlock(id, k);
+    joining = { id, k, name: d.name };
+    open(`<h2>${d.name ? esc(d.name) : 'Bienvenue'}</h2><p class="lab">Vous êtes qui ?</p><div class="acts" style="margin-top:0">${d.people.map(p => `<button class="alt full" data-a="iam" data-id="${esc(p.id)}">${esc(p.name)}${Object.values(d.members).includes(p.id) ? ' <small style="display:inline">(déjà sur un téléphone)</small>' : ''}</button>`).join('')}<button class="full" data-a="iam" data-id="">Personne de la liste</button></div>`);
+  } catch (e) { open('<h2>Ça ne répond pas</h2><p>Vérifiez la connexion internet, puis rouvrez le lien.</p>'); }
+  return true;
+}
+let joining = null;
+const go = id => { H.cur = id; saveH(); location.reload(); };
 
 /* Calendrier */
 let calMode = 'week', calOff = 0, calWho = '';
@@ -282,7 +363,7 @@ function year() {
     return `<button data-a="goto" data-id="${o}" aria-label="Ouvrir ${n} ${a.getFullYear()}"><b>${cap(n)}${o === 0 || a.getMonth() === 0 ? ` ${a.getFullYear()}` : ''}</b><span class="mm">${'<i></i>'.repeat(dow(ds[0]))}${ds.map((d, i) => `<i class="${d === today() ? 'is' : ''} ${m[d]?.some(x => x.rare) ? 'ev' : ''}" ${shade(d)}>${i + 1}</i>`).join('')}</span></button>`;
   }).join('')}</div>
   <h2>Les dates à retenir</h2>${rare.length ? rare.map(x => line(x.name, nameOf(x.who), x.who, fmt(x.d, { day: 'numeric', month: 'short', year: x.d.slice(0, 4) === today().slice(0, 4) ? undefined : 'numeric' }))).join('') : '<p class="mute">Les tâches uniques, mensuelles et annuelles apparaîtront ici.</p>'}
-  <div class="acts"><button class="alt full" data-a="once" data-id="">Ajouter une tâche unique</button></div>`;
+  ${can() ? '<div class="acts"><button class="alt full" data-a="once" data-id="">Ajouter une tâche unique</button></div>' : ''}`;
 }
 
 /* Les habitants */
@@ -315,11 +396,11 @@ function setup() {
   const pick = S.pick || (S.pick = []);
   return `<h2>Qui participe ?</h2><p class="mute">Mettez-vous dans la liste, ou pas : l'appli marche dans les deux cas. Garde alternée et deal se règlent ensuite.</p>${people()}
     <h2>Ce qui ne se fait pas tout seul</h2><div class="chips">${PRESETS.map(p => `<button data-a="pick" data-id="${esc(p[0])}" aria-pressed="${pick.includes(p[0])}">${esc(p[0])}</button>`).join('')}</div>
-    <div class="acts"><button class="go full" data-a="start">C'est écrit, on y va</button><button class="full" data-a="demo">Voir un exemple</button></div>${LINKS}`;
+    <div class="acts"><button class="go full" data-a="start">C'est écrit, on y va</button><button class="full" data-a="demo">Voir un exemple</button>${window.NET ? '<button class="full" data-a="paste">Rejoindre une maison avec un lien</button>' : ''}</div>${LINKS}`;
 }
 const NAV = [['todo', "Aujourd'hui", 'M4 12l5 5L20 6'], ['week', 'Calendrier', 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4'], ['stats', 'Les faits', 'M4 6h10M4 12h16M4 18h6'], ['home', 'Maison', 'M4 11l8-7 8 7v9H4zM10 20v-6h4v6']];
 function draw() {
-  if (S.ready && S.tasks.map(settle).some(Boolean)) save();
+  if (S.ready && (!H.cur || rev !== null) && S.tasks.map(settle).some(Boolean) && can()) save();
   drawTop();
   $('nav').hidden = !S.ready;
   $('nav').innerHTML = NAV.map(n => `<button data-a="tab" data-id="${n[0]}" ${tab === n[0] ? 'aria-current="page"' : ''}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${n[2]}"/></svg>${n[1]}</button>`).join('');
@@ -342,7 +423,7 @@ D.addEventListener('click', e => { if (e.target === D) close(); });
 /* Fait, pas fait */
 const YES = ['Fait. On garde une trace, on ne sait jamais.', 'Fait. Sans même le demander dix fois.', 'Fait. Comme quoi.', "Fait. Et personne n'a crié."];
 function finish(t, keep) {
-  const n = t.every ? advance(t, t.due, t.turn, keep) : null; t.rem = 0;
+  const n = t.every ? advance(t, t.due, t.turn, keep) : null; t.rem = 0; t.no = 0;
   if (n) [t.due, t.turn] = n;
   else if (t.every) t.due = step(t, today());
   else if (keep) t.due = plus(today(), 1);
@@ -350,8 +431,8 @@ function finish(t, keep) {
   return n;
 }
 function markDone(t, by) {
-  const old = copy(S), other = by !== t.turn;
-  if (other) { note(t, t.turn, 'miss', `fait par ${nameOf(by)}`); note(t, by, 'ok'); } else note(t, by, t.due < today() ? 'late' : 'ok');
+  const old = copy(S), other = by !== t.turn, c = claimOf(t);
+  if (other) { note(t, t.turn, 'miss', `fait par ${nameOf(by)}`); note(t, by, 'ok'); } else note(t, by, (c && !c.ex ? c.at : today()) > t.due ? 'late' : 'ok');
   const n = finish(t); close(); commit(); stamp(STAMPS[S.log.length % STAMPS.length]);
   toast((other ? `Noté. Merci ${nameOf(by)}.` : YES[S.log.length % YES.length]) + (n ? ` Ensuite : ${nameOf(n[1])}, ${on(n[0])}.` : ''), old);
 }
@@ -384,11 +465,48 @@ const ACT = {
   done(id) { const t = task(id); if (t) markDone(t, t.turn); },
   by(id, b) { const t = task(b.dataset.t); if (t) markDone(t, id); },
   miss(id) {
-    const t = task(id), p = person(t.turn);
+    const t = task(id), p = person(t.turn), c = claimOf(t);
+    if (c?.ex) return markMiss(t, c.ex);
     open(`<h2>Et l'excuse, cette fois ?</h2><p class="mute">${esc(p.name)}, ${esc(low(t.name))}</p><div class="excs">${EXCUSES.map((e, i) => `<button data-a="excuse" data-id="${i}" data-t="${id}">${esc(e)}</button>`).join('')}</div>`);
   },
+  refuse(id) { const t = task(id), old = copy(S); t.no = (t.no || 0) + 1; drops.push(id); delete claims[id]; commit(); toast(`Refusé. ${nameOf(t.turn)} est prié de revoir sa copie.`, old); },
+  async claim(id) { const t = task(id); await ACT.say(t, { due: t.due, at: today() }) && toast("Noté. Quelqu'un va venir vérifier."); },
+  plead(id) { open(`<h2>On vous écoute.</h2><div class="excs">${EXCUSES.map((e, i) => `<button data-a="pleaded" data-id="${i}" data-t="${id}">${esc(e)}</button>`).join('')}</div>`); },
+  async pleaded(i, b) { const t = task(b.dataset.t); close(); await ACT.say(t, { due: t.due, at: today(), ex: EXCUSES[i] }) && toast('Excuse transmise. Sans garantie.'); },
+  unclaim(id) { ACT.say(task(id), null); },
+  async say(t, v) { try { await window.NET.claim(H.cur, t.id, v); return true; } catch (e) { toast("Pas de connexion : rien n'a été envoyé."); } },
+  share1() {
+    if (!S.people.length) return toast("Ajoutez d'abord les prénoms.");
+    open(`<h2>Partager la maison</h2><p>Chacun aura la maison sur son téléphone, sans compte à créer.</p><label for="sm">Qui êtes-vous ?</label><select id="sm">${S.people.map(p => `<option value="${p.id}">${esc(p.name)}</option>`).join('')}<option value="">Je gère, sans avoir de tour</option></select>
+      <label for="so">Quand une tâche est faite</label><select id="so"><option value="">Je valide (recommandé en famille)</option><option value="1">Chacun coche soi-même (coloc, couple)</option></select>
+      <p class="mute" style="margin-top:14px">Les prénoms, les tâches et l'historique seront enregistrés en ligne. Toute personne qui a le lien peut les voir.</p><div class="acts"><button class="go full" data-a="share2">Créer le lien</button></div>`);
+  },
+  async share2(_, b) {
+    const me = $('sm').value; S.open = !!$('so').value; b.disabled = true; b.textContent = 'Un instant…';
+    try {
+      const { id, k } = await window.NET.create(S, me); H.list[id] = { k, me, mgr: true, name: S.name }; H.cur = id; H.fresh = true; saveH();
+      localStorage.setItem(`${KEY}:${id}`, JSON.stringify(S)); localStorage.removeItem(KEY); location.reload();
+    } catch (e) { b.disabled = false; b.textContent = 'Réessayer'; toast('Le partage n\'a pas marché. Vérifiez la connexion.'); }
+  },
+  invite() { shareSheet('Inviter dans la maison', `Voilà nos tâches à la maison. Ouvre le lien et choisis ton prénom, c'est tout :\n${link(H.cur)}`); },
+  inviteG() { open(`<h2>Lien pour gérer</h2><p>Il permet de tout modifier et de valider. À garder pour vous, ou à envoyer à l'autre adulte de confiance. Il sert aussi à retrouver la maison sur un nouveau téléphone.</p><div class="msg" id="msg">${esc(link(`${H.cur}.${home().k}`))}</div><div class="acts"><button class="go full" data-a="copy">Copier le lien</button></div>`); },
+  mode() { S.open = !S.open; commit(); toast(S.open ? 'Chacun coche soi-même. La confiance règne.' : "C'est vous qui validez."); },
+  async iam(pid) {
+    const { id, k, name } = joining;
+    try { await window.NET.member(id, pid); } catch (e) { return toast('Ça n\'a pas marché. Réessayez.'); }
+    H.list[id] = { ...H.list[id], me: pid, name, ...(k ? { k, mgr: true } : {}) }; go(id);
+  },
+  async whoami() { joining = { id: H.cur, name: S.name }; open(`<h2>Vous êtes qui ?</h2><div class="acts">${S.people.map(p => `<button class="alt full" data-a="iam" data-id="${p.id}">${esc(p.name)}</button>`).join('')}</div>`); },
+  paste() { open(`<h2>Rejoindre une maison</h2><label for="pl">Collez le lien reçu</label><input id="pl" autocomplete="off" placeholder="https://…"><div class="acts"><button class="go full" data-a="pasted">Rejoindre</button></div>`); },
+  async pasted() { if (!/maison=[a-z0-9]{20}/.test($('pl').value)) return toast('Ce lien ne mène à aucune maison.'); join($('pl').value); },
+  go(id) { if (id !== H.cur) go(id); else close(); },
+  leave() { open(`<h2>Quitter la maison ?</h2><p>Elle disparaît de ce téléphone. Les autres la gardent, et vos tours aussi.</p><div class="acts"><button class="go full" data-a="left">Quitter</button><button class="alt full" data-a="close">Rester</button></div>`); },
+  async left() { try { await window.NET.member(H.cur, null); } catch (e) {} delete H.list[H.cur]; try { localStorage.removeItem(SK); } catch (e) {} go(''); },
+  kill() { open(`<h2>Supprimer pour tout le monde ?</h2><p>La maison, les tâches et l'historique seront effacés de tous les téléphones. C'est définitif.</p><div class="acts"><button class="go full" data-a="killed">Oui, supprimer</button><button class="alt full" data-a="close">Garder la maison</button></div>`); },
+  async killed() { try { await window.NET.remove(H.cur); } catch (e) { return toast("Pas de connexion : rien n'a été supprimé."); } },
   excuse(i, b) { markMiss(task(b.dataset.t), EXCUSES[i]); },
   open(id) {
+    if (!can()) { const t = task(id); return open(`<h2>${esc(t.name)}</h2><p>${esc(nameOf(t.turn))}, ${esc(when(t))}</p><p class="mute">${esc(freq(t))}.</p>${job(t, person(t.turn)).replace(/<button class="tx".*?<\/button>/s, '').replace('class="job', 'class="acts two') }`); }
     const t = task(id), o = S.people.filter(p => p.id !== t.turn), nx = t.every ? advance(t, t.due, t.turn) : null, sw = t.every ? after(t, t.turn, t.due < today() ? today() : t.due) : null;
     open(`<h2>${esc(t.name)}</h2><p>${esc(nameOf(t.turn))}, ${esc(when(t))}</p><p class="mute">${esc(freq(t))}.${nx ? ` Ensuite : ${esc(nameOf(nx[1]))}, ${esc(on(nx[0]))}.` : ''}</p>
       <div class="acts"><button class="go full" data-a="remind" data-id="${id}">Laisser l'appli faire le rappel</button><button class="alt full" data-a="done" data-id="${id}">Fait</button><button class="alt full" data-a="miss" data-id="${id}">Pas fait</button>
@@ -449,7 +567,7 @@ const ACT = {
   goto(o) { calMode = 'month'; calOff = +o; draw(); scrollTo(0, 0); },
   day(d) {
     const l = dayList(d), h = S.people.filter(p => here(p, d));
-    open(`<h2>${cap(fmt(d, { weekday: 'long', day: 'numeric', month: 'long' }))}</h2>${S.people.some(varies) ? `<p class="mute">${h.length ? 'À la maison : ' + h.map(p => esc(p.name)).join(', ') : 'Personne à la maison'}</p>` : ''}${l.length ? l.map(x => line(x.name, nameOf(x.who), x.who, x.st || 'prévu')).join('') : `<p style="margin-top:12px">${d < today() ? "Rien n'a été noté ce jour-là." : 'Rien. Ça existe.'}</p>`}${d >= today() ? `<div class="acts"><button class="alt full" data-a="once" data-id="${d}">Ajouter une tâche ce jour-là</button></div>` : ''}`);
+    open(`<h2>${cap(fmt(d, { weekday: 'long', day: 'numeric', month: 'long' }))}</h2>${S.people.some(varies) ? `<p class="mute">${h.length ? 'À la maison : ' + h.map(p => esc(p.name)).join(', ') : 'Personne à la maison'}</p>` : ''}${l.length ? l.map(x => line(x.name, nameOf(x.who), x.who, x.st || 'prévu')).join('') : `<p style="margin-top:12px">${d < today() ? "Rien n'a été noté ce jour-là." : 'Rien. Ça existe.'}</p>`}${d >= today() && can() ? `<div class="acts"><button class="alt full" data-a="once" data-id="${d}">Ajouter une tâche ce jour-là</button></div>` : ''}`);
   },
   pick(id) { const k = S.pick.indexOf(id); k < 0 ? S.pick.push(id) : S.pick.splice(k, 1); stay(commit); },
   start() {
@@ -471,7 +589,7 @@ const ACT = {
   },
   reset() { open(`<h2>Tout effacer ?</h2><p>Les personnes, les tâches et les faits seront supprimés de cet appareil. Même les excuses.</p><div class="acts"><button class="go full" data-a="wipe">Oui, tout effacer</button><button class="alt full" data-a="close">Tout garder</button></div>`); },
   wipe() { S = blank(); tab = 'todo'; close(); commit(); scrollTo(0, 0); },
-  undo() { if (undo) { S = undo; undo = null; $('toast').hidden = true; commit(); } },
+  undo() { if (undo && can()) { S = undo; undo = null; $('toast').hidden = true; commit(); } },
   close
 };
 document.addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (b) ACT[b.dataset.a](b.dataset.id, b); });
@@ -500,5 +618,7 @@ document.addEventListener('submit', e => {
 document.addEventListener('change', e => { if (e.target.id === 'te') kind(); if (e.target.id === 'hname') { S.name = e.target.value.trim(); save(); drawTop(); } });
 let shown = today();
 document.addEventListener('visibilitychange', () => { if (!document.hidden && shown !== today() && !D.open) { shown = today(); draw(); } });
-draw();
+draw(); connect();
+if (H.fresh) { delete H.fresh; saveH(); ACT.invite(); }
+join(location.hash); addEventListener('hashchange', () => join(location.hash));
 }

@@ -1,0 +1,43 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /homes/{h} {
+      function signedIn() { return request.auth != null; }
+      function d() { return request.resource.data; }
+      function old() { return resource.data; }
+      // Gère la maison : a présenté la clé secrète du « lien pour gérer »
+      function manages() { return exists(/databases/$(database)/documents/homes/$(h)/adm/$(request.auth.uid)); }
+      function valid() {
+        return d().keys().hasOnly(['name', 'people', 'tasks', 'log', 'open', 'members', 'claims', 'rev', 'by'])
+          && d().name is string && d().name.size() <= 40
+          && d().people is list && d().people.size() <= 20
+          && d().tasks is list && d().tasks.size() <= 100
+          && d().log is list && d().log.size() <= 600
+          && d().open is bool && d().rev is int
+          && d().members is map && d().members.size() <= 40
+          && d().claims is map && d().claims.size() <= 100;
+      }
+      // Les autres : dire « c'est fait » ou donner une excuse, et choisir leur propre prénom. Rien d'autre.
+      function memberOnly() {
+        return d().diff(old()).affectedKeys().hasOnly(['claims', 'members'])
+          && d().claims.diff(old().claims).affectedKeys().size() <= 1
+          && d().members.diff(old().members).affectedKeys().hasOnly([request.auth.uid]);
+      }
+      allow get: if signedIn();
+      allow create: if signedIn() && valid() && d().by == request.auth.uid && d().rev == 1;
+      allow update: if signedIn() && valid() && d().by == old().by
+        && (memberOnly() || (old().open == true && d().open == true) || manages());
+      allow delete: if signedIn() && manages();
+
+      match /keys/{k} {
+        allow create: if signedIn() && k.size() >= 16
+          && getAfter(/databases/$(database)/documents/homes/$(h)).data.by == request.auth.uid;
+      }
+      match /adm/{u} {
+        allow get, delete: if signedIn() && request.auth.uid == u;
+        allow create, update: if signedIn() && request.auth.uid == u && d().k is string
+          && existsAfter(/databases/$(database)/documents/homes/$(h)/keys/$(d().k));
+      }
+    }
+  }
+}

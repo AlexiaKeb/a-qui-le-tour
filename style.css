@@ -113,3 +113,4 @@ label,.lab{display:block;font-weight:700;margin:16px 0 6px}
 @media(min-width:560px){.two{grid-template-columns:1fr 1fr}.year{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 .links{margin-top:34px;font-size:15px;line-height:2;color:var(--mute)}.links a{color:inherit}
+.tx q{font-weight:700}.job .no:only-of-type{grid-column:auto}
