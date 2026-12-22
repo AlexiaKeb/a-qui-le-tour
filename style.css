@@ -124,3 +124,4 @@ input[type=date]{-webkit-appearance:none;appearance:none;display:block;min-width
 button.jk{padding:0;min-height:44px;align-items:center}
 .ideas{margin:8px 0 0}.ideas button{min-height:40px;font-size:15px;background:#fff;border-width:2px;padding:0 11px}.deal .sum{background:#fff;border:3px solid var(--ink);border-radius:14px;padding:12px 14px;font-size:16.5px;font-weight:600;line-height:1.35;margin-top:16px}
 .deal .sum{padding:0;overflow:hidden}.sum span{display:block;padding:11px 14px;border-bottom:3px solid var(--ink);font-weight:750;font-size:18px}.sum span small{color:var(--ink);font-size:15px}.sum>small{padding:9px 14px;color:var(--ink)}.win1{background:#6fe3b9}.lost1{background:#ff9db8}
+dialog:focus,dialog:focus-visible{outline:0;box-shadow:none}

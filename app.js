@@ -299,7 +299,7 @@ const VIEWS = {
   todo() {
     const w = p => { const l = S.tasks.filter(t => isIn(t.turn, p.id) && gap(t.due) <= 0); return !here(p, today()) ? 3 : l.some(t => gap(t.due) < 0) ? 0 : l.length ? 1 : 2; };
     const m = mine(); ahead = S.tasks.map(t => [t, plan(t, 60)]);
-    return bellCard() + [...S.people].sort((a, b) => (b.id === m) - (a.id === m) || w(a) - w(b)).map(band).join('') + (!can() ? '' : `<div class="w"><div class="acts two"><button class="go full" data-a="draw">Qui s'y colle ? Tirer au sort</button><button class="alt full" data-a="edit" data-id="">Ajouter une tâche régulière</button><button class="alt full" data-a="once" data-id="">Ajouter une tâche unique</button><button class="alt full" data-a="share">Envoyer le planning à tous</button>${window.NET && !H.cur ? '<button class="alt full" data-a="share1">Partager la maison</button>' : ''}</div></div>`);
+    return bellCard() + [...S.people].sort((a, b) => (b.id === m) - (a.id === m) || w(a) - w(b)).map(band).join('') + (!can() ? '' : `<div class="w"><div class="acts two"><button class="go full" data-a="draw">Tirer une corvée au sort</button><button class="alt full" data-a="edit" data-id="">Ajouter une tâche régulière</button><button class="alt full" data-a="once" data-id="">Ajouter une tâche unique</button><button class="alt full" data-a="share">Envoyer le planning à tous</button>${window.NET && !H.cur ? '<button class="alt full" data-a="share1">Partager la maison</button>' : ''}</div></div>`);
   },
   week() {
     const sw = `<div class="switch" role="group" aria-label="Affichage">${[['week', '7 jours'], ['month', 'Mois'], ['year', 'Année']].map(([k, n]) => `<button data-a="cal" data-id="${k}" aria-pressed="${calMode === k}">${n}</button>`).join('')}</div>`;
@@ -480,7 +480,7 @@ function toast(m, u) {
   $('toast').hidden = false; tt = setTimeout(() => { $('toast').hidden = true; undo = null; }, 7000);
 }
 const D = $('dlg');
-const open = h => { D.innerHTML = `<button class="shut" data-a="close" aria-label="Fermer">×</button>` + h; if (!D.open) D.showModal(); D.scrollTop = 0; };
+const open = h => { D.innerHTML = `<button class="shut" data-a="close" aria-label="Fermer">×</button>` + h; if (!D.open) { D.tabIndex = -1; D.showModal(); D.focus({ preventScroll: true }); } D.scrollTop = 0; };
 const close = () => D.open && D.close();
 D.addEventListener('click', e => { if (e.target === D) close(); });
 
@@ -636,19 +636,21 @@ const ACT = {
   async copy(id) { try { await navigator.clipboard.writeText($('msg').textContent); ACT.sent(id); toast('Message copié.'); } catch (e) { const r = document.createRange(); r.selectNodeContents($('msg')); const s = getSelection(); s.removeAllRanges(); s.addRange(r); } },
   /* Tirage au sort parmi les présents */
   draw() {
-    const l = S.people.filter(p => here(p, today()));
-    open(`<h2>Qui s'y colle ?</h2><label for="dn">Pour quoi faire</label><input id="dn" maxlength="40" placeholder="Aller chercher le pain"><p class="lab">Qui joue</p><div class="chips">${l.map(p => `<button data-a="toggle" data-id="${p.id}" aria-pressed="true">${esc(p.name)}</button>`).join('')}</div><div id="slot" class="slot" role="status">?</div><div id="dact" class="acts"><button class="go full" data-a="roll">Lancer</button></div>`);
+    const l = S.people.filter(p => here(p, today())), abs = S.people.filter(p => !l.includes(p));
+    open(`<h2>Tirage au sort</h2><p>Personne ne veut le faire ? L'appli choisit quelqu'un au hasard.</p><label for="dn">Quelle corvée ?</label><input id="dn" maxlength="40" autocomplete="off" placeholder="Par exemple : aller chercher le pain"><p class="lab">Qui peut être choisi ?</p><div class="chips" style="margin:0">${l.map(p => `<button data-a="toggle" data-id="${p.id}" aria-pressed="true">${esc(p.name)}</button>`).join('')}</div>${abs.length ? `<p class="mute" style="margin-top:8px">Pas à la maison aujourd'hui : ${esc(abs.map(p => p.name).join(', '))}.</p>` : ''}<p id="terr" class="bad" role="alert"></p><div id="slot" class="slot" role="status" hidden></div><div id="dact" class="acts"><button class="go full" data-a="roll">Tirer au sort</button></div>`);
   },
   roll() {
     const l = [...D.querySelectorAll('[data-a=toggle][aria-pressed=true]')].map(b => b.dataset.id), z = $('slot');
-    if (l.length < 2) { z.textContent = 'Il faut être deux'; return; }
+    if (!$('dn').value.trim()) { $('terr').textContent = 'Écrivez d\'abord la corvée.'; return $('dn').focus(); }
+    if (l.length < 2) return $('terr').textContent = 'Choisissez au moins deux personnes.';
+    $('terr').textContent = ''; z.hidden = false; z.classList.remove('win');
     const w = l[Math.floor(Math.random() * l.length)], n = matchMedia('(prefers-reduced-motion:reduce)').matches ? 0 : 20; let k = 0;
     $('dact').innerHTML = '';
     const go = () => {
       if (!z.isConnected) return;
       const id = k < n ? l[k % l.length] : w; z.textContent = nameOf(id); z.style.background = colorOf(id);
       if (k++ < n) return setTimeout(go, 50 + k * k * .7);
-      z.classList.add('win'); $('dact').innerHTML = `<p style="text-align:center">Le sort a parlé. Il ne prend pas les réclamations.</p><button class="go full" data-a="drawn" data-id="${w}">Noter la tâche pour ${esc(nameOf(w))}</button>`;
+      z.classList.add('win'); $('dact').innerHTML = `<p style="text-align:center">C'est tombé sur ${esc(nameOf(w))}. Le sort ne prend pas les réclamations.</p><button class="go full" data-a="drawn" data-id="${w}">Ajouter à ses tâches du jour</button><button class="alt full" data-a="close">Ne pas l'ajouter</button>`;
     }; go();
   },
   drawn(id) { const n = $('dn').value.trim() || 'Corvée tirée au sort'; S.tasks.push({ id: rid(), name: n, every: 0, due: today(), who: [id], turn: id }); close(); tab = 'todo'; commit(); toast(`${nameOf(id)} : ${low(n)}. C'est écrit.`); },
