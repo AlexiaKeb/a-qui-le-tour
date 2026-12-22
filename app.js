@@ -408,13 +408,19 @@ function people() {
 }
 let ed = null;
 const PRE = { on: () => null, w1: () => [1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0], we: () => [0, 0, 0, 0, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0] };
+/* Quel bouton correspond aux jours cochés, dans un sens ou dans l'autre */
+function rhythm(p) {
+  if (p.away) return 'off'; if (!p.rot) return 'on';
+  const l = p.rot.on.map(x => x ? 1 : 0), a = l.join(''), b = [...l.slice(7), ...l.slice(0, 7)].join('');
+  return ['w1', 'we'].find(k => [a, b].includes(PRE[k]().join(''))) || 'own';
+}
 function persSheet() {
-  const p = ed, mon = monday(today()), r = p.rot, k = p.away ? 'off' : !r ? 'on' : '', y = D.open ? D.scrollTop : 0;
+  const p = ed, mon = monday(today()), r = p.rot, k = rhythm(p), y = D.open ? D.scrollTop : 0;
   const lab = i => r.iso ? `Semaines ${i ? 'impaires' : 'paires'}` : i ? 'Semaine prochaine' : 'Cette semaine';
   const range = i => r.iso ? (isoWeek(mon) % 2 === i ? 'en ce moment' : '') : `du ${fmt(plus(mon, i * 7), { day: 'numeric' })} au ${fmt(plus(mon, i * 7 + 6), { day: 'numeric', month: 'short' })}`;
   open(`<h2>${esc(p.name)}</h2><form data-f="pers"><label for="en">Prénom</label><input id="en" maxlength="20" required value="${esc(p.name)}">
     ${p.reward != null ? `<div class="deal"><h3>Le deal</h3><label for="rw">Si la semaine est tenue, à la clé</label><input id="rw" required maxlength="50" list="rws" value="${esc(p.reward)}" placeholder="La sortie du samedi"><datalist id="rws">${REWARDS.map(x => `<option value="${esc(x)}">`).join('')}</datalist><label for="jn">Jokers par semaine</label><select id="jn">${[0, 1, 2, 3].map(n => `<option value="${n}" ${n === (p.jokers ?? 1) ? 'selected' : ''}>${n || 'Aucun'}</option>`).join('')}</select><p>Un oubli ou un retard coûte un joker. Sans joker, l'oubli suivant fait perdre la semaine. On repart à zéro le lundi. Décidez-le ensemble avant : c'est ce qui évite la dispute après.</p><button type="button" class="nodeal" data-a="nodeal">Retirer le deal</button></div>` : `<div class="deal"><h3>Un deal ?</h3><p>Une semaine tenue, quelque chose à la clé. Ça marche à tout âge, et ce n'est pas obligatoire.</p><button type="button" class="nodeal" data-a="newdeal">Proposer un deal</button></div>`}
-    <p class="lab">Quand est-il ou elle à la maison ?</p><div class="chips">${[['on', 'Toujours'], ['w1', '1 semaine sur 2'], ['we', '1 week-end sur 2'], ['off', 'Absent pour le moment']].map(([i, n]) => `<button type="button" data-a="pre" data-id="${i}" aria-pressed="${k === i}">${n}</button>`).join('')}</div>
+    <p class="lab">Quand est-il ou elle à la maison ?</p><div class="chips">${[['on', 'Toujours'], ['w1', '1 semaine sur 2'], ['we', '1 week-end sur 2'], ...(k === 'own' ? [['own', 'Jours au choix']] : []), ['off', 'Absent pour le moment']].map(([i, n]) => `<button type="button" data-a="pre" data-id="${i}" aria-pressed="${k === i}">${n}</button>`).join('')}</div>
     ${r && !p.away ? `<p class="mute">Touchez les jours pour les changer. Le rythme se répète toutes les 2 semaines.</p>${[0, 1].map(w => `<div class="fort"><b>${lab(w)} <small>${range(w)}</small></b><div>${DAYS.map((n, j) => `<button type="button" data-a="slot" data-id="${w * 7 + j}" aria-pressed="${!!r.on[w * 7 + j]}">${n}</button>`).join('')}</div></div>`).join('')}
       <div class="chips" style="margin-top:12px"><button type="button" data-a="flip">Inverser les 2 semaines</button><button type="button" data-a="par" aria-pressed="${!!r.iso}">Semaines paires et impaires</button></div>
       <p class="mute">${r.iso ? "Suit le numéro des semaines. Attention : après une année à 53 semaines, comme 2026, deux semaines impaires se suivent début janvier." : 'À choisir si votre organisation suit les semaines paires et impaires.'}</p>` : ''}
@@ -637,7 +643,7 @@ const ACT = {
   pers(id) { ed = copy(person(id)); if (ed.rot && !ed.rot.iso) { const m = monday(today()); ed.rot = { from: m, on: Array.from({ length: 14 }, (_, i) => ed.rot.on[slot(ed, plus(m, i))]) }; } close(); persSheet(); },
   newdeal() { redo(p => { p.reward = REWARDS[0]; p.jokers ??= 1; }); },
   nodeal() { redo(p => { delete p.reward; }); },
-  pre(id) { redo(p => { p.away = id === 'off'; if (p.away) return; const on = PRE[id](); if (!on) { delete p.rot; return; } p.rot = p.rot?.iso ? { iso: true, on } : { from: monday(today()), on }; }); },
+  pre(id) { if (id === 'own') return; redo(p => { p.away = id === 'off'; if (p.away) return; const on = PRE[id](); if (!on) { delete p.rot; return; } p.rot = p.rot?.iso ? { iso: true, on } : { from: monday(today()), on }; }); },
   slot(i) { redo(p => { p.rot.on[i] = p.rot.on[i] ? 0 : 1; }); },
   flip() { redo(p => { p.rot.on = [...p.rot.on.slice(7), ...p.rot.on.slice(0, 7)]; }); },
   par() { redo(p => { const o = p.rot.on, on = isoWeek(today()) % 2 ? [...o.slice(7), ...o.slice(0, 7)] : o; p.rot = p.rot.iso ? { from: monday(today()), on } : { iso: true, on }; }); },
