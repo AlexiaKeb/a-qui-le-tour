@@ -38,6 +38,13 @@ if (window.FIREBASE_CONFIG) window.NET = {
     });
     return rev + 1;
   },
+  /* Notifications : clé publique, puis enregistrement (ou retrait) de ce téléphone */
+  async pushKey() { const { f, db } = await init(); return (await f.getDoc(f.doc(db, 'config', 'push'))).data()?.key; },
+  async bell(id, sub) {
+    const { f, db, uid } = await init(), ref = f.doc(db, 'homes', id, 'push', uid), b = f.writeBatch(db);
+    sub ? b.set(ref, { sub: clean(sub) }, { merge: true }) : b.delete(ref);
+    b.update(f.doc(db, 'homes', id), { [`bells.${uid}`]: sub ? true : f.deleteField() }); await b.commit();
+  },
   async remove(id) { const { f, db } = await init(); await f.deleteDoc(f.doc(db, 'homes', id)); }
 };
 }

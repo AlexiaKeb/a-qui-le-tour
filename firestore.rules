@@ -1,6 +1,10 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
+    // Clé publique d'envoi des notifications
+    match /config/push {
+      allow get: if request.auth != null;
+    }
     match /homes/{h} {
       function signedIn() { return request.auth != null; }
       function d() { return request.resource.data; }
@@ -8,7 +12,8 @@ service cloud.firestore {
       // Gère la maison : a présenté la clé secrète du « lien pour gérer »
       function manages() { return exists(/databases/$(database)/documents/homes/$(h)/adm/$(request.auth.uid)); }
       function valid() {
-        return d().keys().hasOnly(['name', 'people', 'tasks', 'log', 'open', 'members', 'claims', 'rev', 'by'])
+        return d().keys().hasOnly(['name', 'people', 'tasks', 'log', 'open', 'members', 'claims', 'rev', 'by', 'bells'])
+          && d().get('bells', {}) is map && d().get('bells', {}).size() <= 40
           && d().name is string && d().name.size() <= 40
           && d().people is list && d().people.size() <= 20
           && d().tasks is list && d().tasks.size() <= 100
@@ -19,7 +24,8 @@ service cloud.firestore {
       }
       // Les autres : dire « c'est fait » ou donner une excuse, et choisir leur propre prénom. Rien d'autre.
       function memberOnly() {
-        return d().diff(old()).affectedKeys().hasOnly(['claims', 'members'])
+        return d().diff(old()).affectedKeys().hasOnly(['claims', 'members', 'bells'])
+          && d().get('bells', {}).diff(old().get('bells', {})).affectedKeys().hasOnly([request.auth.uid])
           && d().claims.diff(old().claims).affectedKeys().size() <= 1
           && d().members.diff(old().members).affectedKeys().hasOnly([request.auth.uid]);
       }
@@ -32,6 +38,13 @@ service cloud.firestore {
       match /keys/{k} {
         allow create: if signedIn() && k.size() >= 16
           && getAfter(/databases/$(database)/documents/homes/$(h)).data.by == request.auth.uid;
+      }
+      // Adresse de notification d'un téléphone : visible et modifiable par lui seul
+      match /push/{u} {
+        allow get, delete: if signedIn() && request.auth.uid == u;
+        allow create, update: if signedIn() && request.auth.uid == u && d().sub is map
+          && d().keys().hasOnly(['sub', 'sent'])
+          && request.auth.uid in getAfter(/databases/$(database)/documents/homes/$(h)).data.members;
       }
       match /adm/{u} {
         allow get, delete: if signedIn() && request.auth.uid == u;

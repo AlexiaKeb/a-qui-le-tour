@@ -1,0 +1,1 @@
+{ "name": "notif", "private": true, "type": "module", "dependencies": { "firebase-admin": "13.0.2", "web-push": "3.6.7" } }

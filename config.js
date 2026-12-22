@@ -8,3 +8,5 @@ window.FIREBASE_CONFIG = {
   messagingSenderId: "1072720960742",
   appId: "1:1072720960742:web:2b6db0fd6951b60d7eaf27"
 };
+// Passe à true quand l'envoi des notifications est branché (dossier notif)
+window.PUSH_ON = false;

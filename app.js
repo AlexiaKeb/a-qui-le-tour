@@ -50,7 +50,7 @@ try { const x = JSON.parse(localStorage.getItem(HK)); if (x?.list) H = x; } catc
 if (!window.NET || !H.list[H.cur]) H.cur = '';
 const saveH = () => { try { localStorage.setItem(HK, JSON.stringify(H)); } catch (e) {} };
 const SK = H.cur ? `${KEY}:${H.cur}` : KEY, home = () => H.list[H.cur];
-let rev = null, claims = {}, members = {}, uid = '', drops = [], waiting = 0, last = null, queue = Promise.resolve();
+let rev = null, claims = {}, members = {}, bells = {}, uid = '', drops = [], waiting = 0, last = null, queue = Promise.resolve();
 const can = () => !H.cur || home().mgr || S.open;
 const mine = () => H.cur ? home().me : '';
 const claimOf = t => H.cur && claims[t.id]?.due === t.due ? claims[t.id] : null;
@@ -76,12 +76,12 @@ function tidy(d) {
   const has = id => people.some(p => p.id === id);
   const tasks = arr(d.tasks).filter(t => ident(t.id) && has(t.turn)).map(t => ({ id: t.id, name: str(t.name, 40), every: num(t.every), due: day(t.due), turn: t.turn, who: arr(t.who).filter(has), wd: arr(t.wd).map(num), dom: num(t.dom), hour: num(t.hour), rem: num(t.rem), no: num(t.no) })).filter(t => t.who.includes(t.turn) && (t.every !== 100 || t.wd.some(i => i >= 0 && i < 7)) && t.every >= 0);
   const log = arr(d.log).map(x => ({ name: str(x.name, 40), by: ident(x.by), at: day(x.at), due: day(x.due), st: ['ok', 'late', 'miss'].includes(x.st) ? x.st : 'ok', ...(x.ex ? { ex: str(x.ex, 60) } : {}) }));
-  return { name: str(d.name, 40), people, tasks, log, open: !!d.open, rev: num(d.rev), members: Object.fromEntries(obj(d.members).map(([u, p]) => [u, ident(p)])), claims: Object.fromEntries(obj(d.claims).filter(([, c]) => c).map(([k, c]) => [k, { due: day(c.due), at: day(c.at), ...(c.ex ? { ex: str(c.ex, 60) } : {}) }])) };
+  return { name: str(d.name, 40), people, tasks, log, open: !!d.open, rev: num(d.rev), members: Object.fromEntries(obj(d.members).map(([u, p]) => [u, ident(p)])), bells: Object.fromEntries(obj(d.bells).map(([u, b]) => [u, !!b])), claims: Object.fromEntries(obj(d.claims).filter(([, c]) => c).map(([k, c]) => [k, { due: day(c.due), at: day(c.at), ...(c.ex ? { ex: str(c.ex, 60) } : {}) }])) };
 }
 function adopt(d) {
   last = d; if (waiting) return; d = tidy(d);
   S = { v: 1, ready: true, name: d.name, people: d.people, tasks: d.tasks, log: d.log, open: d.open };
-  claims = d.claims; members = d.members; rev = d.rev; last = null;
+  claims = d.claims; members = d.members; bells = d.bells; rev = d.rev; last = null;
   if (uid in members) home().me = members[uid]; home().name = d.name; saveH(); cache();
   if (!document.activeElement?.matches('#main input')) stay(draw);
 }
@@ -89,7 +89,7 @@ function connect() {
   if (!H.cur) return;
   window.NET.watch(H.cur, (d, mgr, u) => {
     if (!d) { delete H.list[H.cur]; try { localStorage.removeItem(SK); } catch (e) {} H.cur = ''; saveH(); location.reload(); return; }
-    uid = u; home().mgr = mgr; adopt(d);
+    const first = rev === null; uid = u; home().mgr = mgr; adopt(d); if (first) checkBell();
   }, () => toast('Connexion perdue. La maison affichée date de la dernière visite.')).catch(() => toast('Pas de connexion. La maison affichée date de la dernière visite.'));
 }
 const person = id => S.people.find(p => p.id === id);
@@ -272,7 +272,7 @@ const VIEWS = {
   todo() {
     const w = p => { const l = S.tasks.filter(t => t.turn === p.id && gap(t.due) <= 0); return !here(p, today()) ? 3 : l.some(t => gap(t.due) < 0) ? 0 : l.length ? 1 : 2; };
     const m = mine();
-    return [...S.people].sort((a, b) => (b.id === m) - (a.id === m) || w(a) - w(b)).map(band).join('') + (!can() ? '' : `<div class="w"><div class="acts two"><button class="go full" data-a="draw">Qui s'y colle ? Tirer au sort</button><button class="alt full" data-a="edit" data-id="">Ajouter une tâche régulière</button><button class="alt full" data-a="once" data-id="">Ajouter une tâche unique</button><button class="alt full" data-a="share">Envoyer le planning à tous</button>${window.NET && !H.cur ? '<button class="alt full" data-a="share1">Partager la maison</button>' : ''}</div></div>`);
+    return bellCard() + [...S.people].sort((a, b) => (b.id === m) - (a.id === m) || w(a) - w(b)).map(band).join('') + (!can() ? '' : `<div class="w"><div class="acts two"><button class="go full" data-a="draw">Qui s'y colle ? Tirer au sort</button><button class="alt full" data-a="edit" data-id="">Ajouter une tâche régulière</button><button class="alt full" data-a="once" data-id="">Ajouter une tâche unique</button><button class="alt full" data-a="share">Envoyer le planning à tous</button>${window.NET && !H.cur ? '<button class="alt full" data-a="share1">Partager la maison</button>' : ''}</div></div>`);
   },
   week() {
     const sw = `<div class="switch" role="group" aria-label="Affichage">${[['week', '7 jours'], ['month', 'Mois'], ['year', 'Année']].map(([k, n]) => `<button data-a="cal" data-id="${k}" aria-pressed="${calMode === k}">${n}</button>`).join('')}</div>`;
@@ -298,7 +298,7 @@ const VIEWS = {
       <h2>Tout ce qui s'est passé</h2>${[...l].reverse().slice(0, 40).map(x => line(x.name, `${nameOf(x.by)}, ${ST[x.st || 'ok']}${x.ex ? ` : ${low(x.ex)}` : ''}`, x.by, gap(x.at) === 0 ? "aujourd'hui" : gap(x.at) === -1 ? 'hier' : fmt(x.at, { day: 'numeric', month: 'short' }))).join('')}`;
   },
   home() {
-    if (!can()) return `<h2>Vous êtes ${esc(person(mine())?.name || 'en visite')}</h2><p>Quand une tâche est faite, touchez « C'est fait ». Quelqu'un qui gère la maison valide.</p><div class="acts"><button class="alt full" data-a="whoami">Changer de prénom</button></div>${homes()}${LINKS}`;
+    if (!can()) return `<h2>Vous êtes ${esc(person(mine())?.name || 'en visite')}</h2><p>Quand une tâche est faite, touchez « C'est fait ». Quelqu'un qui gère la maison valide.</p><div class="acts"><button class="alt full" data-a="whoami">Changer de prénom</button>${bellBtn()}</div>${homes()}${LINKS}`;
     return `<h2>Les habitants</h2><p class="mute">Le deal, la garde alternée et les vacances se règlent ici.</p>${people()}
       <h2>Les tâches</h2>${S.tasks.map(t => `<div class="row"><span class="n">${esc(t.name)}<small>${esc(freq(t))}${t.who.length === 1 ? `, ${esc(nameOf(t.who[0]))}` : ''}</small></span><button class="alt" data-a="edit" data-id="${t.id}" aria-label="Modifier ${esc(t.name)}">Modifier</button></div>`).join('')}
       <div class="acts"><button class="alt full" data-a="edit" data-id="">Ajouter une tâche</button></div>
@@ -307,14 +307,31 @@ const VIEWS = {
   }
 };
 
+/* Notifications de ce téléphone */
+const canPush = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+const iPhone = /iPhone|iPad/.test(navigator.userAgent) || navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1;
+const bellOn = () => H.cur && bells[uid] && canPush() && Notification.permission === 'granted';
+const sw = async () => { await navigator.serviceWorker.register('sw.js'); return navigator.serviceWorker.ready; };
+/* À l'ouverture : on remet à jour ce que voient les autres si les notifications ont été coupées ou renouvelées */
+async function checkBell() {
+  if (!window.PUSH_ON || !home() || !canPush()) return;
+  try {
+    const s = Notification.permission === 'granted' ? await (await sw()).pushManager.getSubscription() : null;
+    if (s && (bells[uid] || home().bell)) { await window.NET.bell(H.cur, s.toJSON()); home().bell = true; saveH(); }
+    else if (!s && bells[uid]) await window.NET.bell(H.cur, null);
+  } catch (e) {}
+}
+const bellCard = () => !window.PUSH_ON || !H.cur || rev === null || bellOn() ? '' : `<section class="bell"><div class="w"><h2>Personne ne vous prévient.</h2><p>Pratique, comme excuse. Mais plus pour longtemps.</p><button class="ok" data-a="bell">Activer les notifications</button></div></section>`;
+
 /* Partage */
 const link = x => `${location.origin}${location.pathname}#maison=${x}`;
+const bellBtn = () => window.PUSH_ON && H.cur ? `<button class="alt full" data-a="${bellOn() ? 'unbell' : 'bell'}">${bellOn() ? 'Couper les notifications ici' : 'Activer les notifications ici'}</button>` : '';
 function homes() {
   if (!window.NET) return '';
   const ids = Object.keys(H.list), h = H.cur && home();
-  const con = Object.entries(members).map(([u, p]) => `<div class="row">${person(p) ? chip(p) : ''}<span class="n">${esc(person(p)?.name || 'En visite')}<small>${u === uid ? 'Ce téléphone' : 'Connecté'}</small></span></div>`).join('');
+  const con = Object.entries(members).map(([u, p]) => `<div class="row">${person(p) ? chip(p) : ''}<span class="n">${esc(person(p)?.name || 'En visite')}<small>${u === uid ? 'Ce téléphone' : 'Connecté'}${window.PUSH_ON ? bells[u] ? ', notifications activées' : ', notifications coupées' : ''}</small></span></div>`).join('');
   return `<h2>Le partage</h2>${!h ? '<p>Chacun voit ses tâches sur son téléphone et dit quand c\'est fait.</p><div class="acts"><button class="go full" data-a="share1">Partager la maison</button></div>'
-    : `${con}<div class="acts"><button class="go full" data-a="invite">Inviter quelqu'un</button>${h.k ? '<button class="alt full" data-a="inviteG">Lien pour gérer la maison</button>' : ''}${h.mgr ? `<button class="alt full" data-a="mode">${S.open ? 'Chacun coche soi-même' : 'Je valide ce qui est fait'} : changer</button><button class="bad full" data-a="kill">Supprimer la maison partagée</button>` : '<button class="bad full" data-a="leave">Quitter sur ce téléphone</button>'}</div>`}
+    : `${con}<div class="acts"><button class="go full" data-a="invite">Inviter quelqu'un</button>${can() ? bellBtn() : ''}${h.k ? '<button class="alt full" data-a="inviteG">Lien pour gérer la maison</button>' : ''}${h.mgr ? `<button class="alt full" data-a="mode">${S.open ? 'Chacun coche soi-même' : 'Je valide ce qui est fait'} : changer</button><button class="bad full" data-a="kill">Supprimer la maison partagée</button>` : '<button class="bad full" data-a="leave">Quitter sur ce téléphone</button>'}</div>`}
     ${ids.length > (h ? 1 : 0) || h ? `<h2>Vos maisons</h2><div class="chips">${ids.map(i => `<button data-a="go" data-id="${i}" aria-pressed="${i === H.cur}">${esc(H.list[i].name || 'Maison partagée')}</button>`).join('')}<button data-a="go" data-id="" aria-pressed="${!H.cur}">${h ? 'Une autre, sur ce téléphone' : 'Celle de ce téléphone'}</button></div>` : ''}
     <button class="lk" data-a="paste">Rejoindre une maison avec un lien</button>`;
 }
@@ -500,8 +517,21 @@ const ACT = {
   paste() { open(`<h2>Rejoindre une maison</h2><label for="pl">Collez le lien reçu</label><input id="pl" autocomplete="off" placeholder="https://…"><div class="acts"><button class="go full" data-a="pasted">Rejoindre</button></div>`); },
   async pasted() { if (!/maison=[a-z0-9]{20}/.test($('pl').value)) return toast('Ce lien ne mène à aucune maison.'); join($('pl').value); },
   go(id) { if (id !== H.cur) go(id); else close(); },
+  async bell(_, b) {
+    if (!canPush()) return open(iPhone ? '<h2>Une étape avant</h2><p>Sur iPhone, les notifications ne marchent que depuis l\'écran d\'accueil.</p><ol class="how"><li>Copiez le lien de la maison ci-dessous.</li><li>Dans Safari, touchez Partager, puis « Sur l\'écran d\'accueil ».</li><li>Ouvrez l\'appli depuis sa nouvelle icône et collez le lien dans « Rejoindre une maison avec un lien ».</li><li>Touchez à nouveau « Activer les notifications ».</li></ol><div class="msg" id="msg">' + esc(link(home().k ? `${H.cur}.${home().k}` : H.cur)) + '</div><div class="acts"><button class="go full" data-a="copy">Copier le lien</button></div>' : "<h2>Pas sur ce navigateur</h2><p>Ouvrez l'appli dans Chrome, Edge, Firefox ou Safari, hors navigation privée.</p>");
+    const p = await Notification.requestPermission();
+    if (p !== 'granted') return open("<h2>C'est bloqué</h2><p>Les notifications sont refusées pour cette appli. Autorisez-les dans les réglages du téléphone ou du navigateur, puis réessayez.</p>");
+    b.disabled = true; b.textContent = 'Un instant…';
+    try {
+      const k = await window.NET.pushKey(), r = await sw(); if (!k) throw 0;
+      const s = await r.pushManager.getSubscription() || await r.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: k });
+      await window.NET.bell(H.cur, s.toJSON()); home().bell = true; saveH(); bells[uid] = true; stay(draw);
+      r.showNotification("C'est branché.", { body: "À partir de maintenant, « j'avais pas vu » ne marche plus.", icon: 'icon-192.png', badge: 'badge.png' });
+    } catch (e) { stay(draw); toast("Ça n'a pas marché. Vérifiez la connexion et réessayez."); }
+  },
+  async unbell() { try { await window.NET.bell(H.cur, null); home().bell = false; saveH(); delete bells[uid]; stay(draw); toast('Notifications coupées ici. Les autres peuvent le voir.'); } catch (e) { toast('Pas de connexion. Réessayez.'); } },
   leave() { open(`<h2>Quitter la maison ?</h2><p>Elle disparaît de ce téléphone. Les autres la gardent, et vos tours aussi.</p><div class="acts"><button class="go full" data-a="left">Quitter</button><button class="alt full" data-a="close">Rester</button></div>`); },
-  async left() { try { await window.NET.member(H.cur, null); } catch (e) {} delete H.list[H.cur]; try { localStorage.removeItem(SK); } catch (e) {} go(''); },
+  async left() { try { if (bells[uid]) await window.NET.bell(H.cur, null); await window.NET.member(H.cur, null); } catch (e) {} delete H.list[H.cur]; try { localStorage.removeItem(SK); } catch (e) {} go(''); },
   kill() { open(`<h2>Supprimer pour tout le monde ?</h2><p>La maison, les tâches et l'historique seront effacés de tous les téléphones. C'est définitif.</p><div class="acts"><button class="go full" data-a="killed">Oui, supprimer</button><button class="alt full" data-a="close">Garder la maison</button></div>`); },
   async killed() { try { await window.NET.remove(H.cur); } catch (e) { return toast("Pas de connexion : rien n'a été supprimé."); } },
   excuse(i, b) { markMiss(task(b.dataset.t), EXCUSES[i]); },

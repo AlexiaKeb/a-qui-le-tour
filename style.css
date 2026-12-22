@@ -114,3 +114,5 @@ label,.lab{display:block;font-weight:700;margin:16px 0 6px}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 .links{margin-top:34px;font-size:15px;line-height:2;color:var(--mute)}.links a{color:inherit}
 .tx q{font-weight:700}.job .no:only-of-type{grid-column:auto}
+.bell{background:var(--sun);border-bottom:4px solid var(--ink);padding:18px 0 20px}.bell h2{font-size:23px;margin:0}.bell p{margin:6px 0 12px;font-weight:500}
+.how{padding-left:22px;margin:12px 0 0}.how li{margin-top:7px}
