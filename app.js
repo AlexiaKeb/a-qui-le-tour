@@ -256,6 +256,7 @@ function stamp(w) { const d = document.createElement('div'); d.className = 'stam
 
 /* Le haut de page */
 const pickOf = (l, k = '') => l[[...(today() + k)].reduce((a, c) => a + c.charCodeAt(0), 0) % l.length];
+function next1(l) { const n = l.filter(t => t.due === l[0].due && t.turn === l[0].turn).length; return `Prochain tour : ${nameOf(l[0].turn)}, ${n > 1 ? `${n} tâches, ${on(l[0].due)}` : `${low(l[0].name)}, ${when(l[0])}`}.`; }
 function drawTop() {
   const T = $('top'), bar = S.ready ? `<div class="bar w"><b>À qui le tour ?</b><span>${esc(S.name)}</span></div>` : '';
   const show = (c, k, q, h, s) => { T.className = c; T.innerHTML = bar + `<div class="w hero"><div class="talk">${pic(k)}<p class="bub">${esc(q)}</p></div><h1>${esc(h)}</h1>${s ? `<p>${esc(s)}</p>` : ''}</div>`; };
@@ -264,7 +265,7 @@ function drawTop() {
   const l = sorted(S.tasks), late = l.filter(t => gap(t.due) < 0), now = l.filter(t => gap(t.due) === 0), a = late[0], b = now[0];
   if (a) { const k = kindOf(a.name); show('hot', k, pickOf(SAYS[k][0], a.id), `${nameOf(a.turn)}, on ${duo(a.turn) ? 'vous' : 't\''}${duo(a.turn) ? ' ' : ''}attend.`, `${a.name}, ${when(a)}.${late.length > 1 ? ` Et ${pl(late.length - 1, 'autre')} en retard.` : ''}`); }
   else if (b) { const k = kindOf(b.name); show('sun', k, pickOf(SAYS[k][1], b.id), now.length > 1 ? `${now.length} tâches. Zéro débat.` : `${nameOf(b.turn)}, plus que ${duo(b.turn) ? 'vous' : 'toi'}.`, `On commence par : ${low(b.name)}, ${nameOf(b.turn)}.`); }
-  else show('mint', 'sofa', l.length ? pickOf(SAYS.sofa[0]) : 'Aucune tâche ? Suspect.', l.length ? 'Tout est fait !' : 'Rien à faire', l[0] ? `Prochain tour : ${nameOf(l[0].turn)}, ${low(l[0].name)}, ${when(l[0])}.` : '');
+  else show('mint', 'sofa', l.length ? pickOf(SAYS.sofa[0]) : 'Aucune tâche ? Suspect.', l.length ? 'Tout est fait !' : 'Rien à faire', l[0] ? next1(l) : '');
 }
 const jk = k => `<span class="jk" role="img" aria-label="${pl(Math.max(0, k.left), 'joker')} sur ${k.all}">${Array.from({ length: k.all }, (_, i) => `<i class="${i < k.left ? '' : 'off'}">J</i>`).join('')}</span>`;
 function job(t, p) {
@@ -274,12 +275,20 @@ function job(t, p) {
     : p.id === mine() ? (c ? b('unclaim', 'no', 'Annuler') : b('claim', 'ok', "C'est fait") + b('plead', 'no', 'Une excuse')) : '';
   return `<div class="job ${gap(t.due) < 0 ? 'late' : ''}"><button class="tx" data-a="open" data-id="${t.id}"><b>${esc(t.name)}${esc(mates(t.turn, p.id))}</b><span>${sub}</span></button>${act}</div>`;
 }
+/* Les prochaines tâches d'une personne : le premier passage de chacune, regroupé par jour */
+let ahead = [];
+function soon(p) {
+  const l = ahead.flatMap(([t, o]) => { const x = o.find(([d, u]) => d > today() && isIn(u, p.id) && here(p, d)); return x ? [[x[0], t, x[1]]] : []; }).sort((a, b) => a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : (a[1].hour || 24) - (b[1].hour || 24));
+  if (!l.length) return '';
+  const near = l.filter(x => gap(x[0]) < 14), list = near.length ? near : l.filter(x => x[0] === l[0][0]), days = [...new Set(list.map(x => x[0]))];
+  return `<div class="soon">${days.map(d => `<p>${esc(cap(on(d)))}</p><ul>${list.filter(x => x[0] === d).map(([, t, u]) => { const x = `${esc(t.name)}${esc(mates(u, p.id))}${t.hour ? `, avant ${t.hour} h` : ''}`; return `<li>${t.due === d && t.turn === u ? `<button data-a="open" data-id="${t.id}">${x}</button>` : x}</li>`; }).join('')}</ul>`).join('')}</div>`;
+}
 function band(p) {
-  const l = sorted(S.tasks.filter(t => isIn(t.turn, p.id))), d = l.filter(t => gap(t.due) <= 0), nx = l.find(t => gap(t.due) > 0), k = deal(p), inn = here(p, today()), b = !inn && back(p);
+  const l = sorted(S.tasks.filter(t => isIn(t.turn, p.id))), d = l.filter(t => gap(t.due) <= 0), k = deal(p), inn = here(p, today()), b = !inn && back(p);
   return `<section class="band ${inn ? '' : 'out'}" style="--c:${colorOf(p.id)}"><div class="w"><div class="bh"><h2>${esc(p.name)}</h2>${k && inn && k.all ? jk(k) : ''}</div>
     ${!inn ? `<p>Pas là${b ? `, retour ${esc(on(b))}` : ''}. Aucun tour en attendant.</p>` : k ? `<p>${esc(dealText(p))}</p>` : ''}
     ${d.map(t => job(t, p)).join('')}
-    ${inn && !d.length ? `<p class="free">Rien aujourd'hui.${nx ? ` Prochain tour : ${esc(low(nx.name))}, ${esc(when(nx))}.` : ''}</p>` : ''}
+    ${inn && !d.length ? "<p class=\"free\">Rien aujourd'hui.</p>" : ''}${soon(p)}
     ${inn && can() ? `<button class="lk" data-a="send" data-id="${p.id}">Lui envoyer sa semaine</button>` : ''}</div></section>`;
 }
 const chip = id => `<span class="sq" style="background:${colorOf(id)}"></span>`;
@@ -289,7 +298,7 @@ const ST = { ok: 'fait', late: 'fait en retard', miss: 'pas fait' };
 const VIEWS = {
   todo() {
     const w = p => { const l = S.tasks.filter(t => isIn(t.turn, p.id) && gap(t.due) <= 0); return !here(p, today()) ? 3 : l.some(t => gap(t.due) < 0) ? 0 : l.length ? 1 : 2; };
-    const m = mine();
+    const m = mine(); ahead = S.tasks.map(t => [t, plan(t, 60)]);
     return bellCard() + [...S.people].sort((a, b) => (b.id === m) - (a.id === m) || w(a) - w(b)).map(band).join('') + (!can() ? '' : `<div class="w"><div class="acts two"><button class="go full" data-a="draw">Qui s'y colle ? Tirer au sort</button><button class="alt full" data-a="edit" data-id="">Ajouter une tâche régulière</button><button class="alt full" data-a="once" data-id="">Ajouter une tâche unique</button><button class="alt full" data-a="share">Envoyer le planning à tous</button>${window.NET && !H.cur ? '<button class="alt full" data-a="share1">Partager la maison</button>' : ''}</div></div>`);
   },
   week() {
