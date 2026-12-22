@@ -41,7 +41,7 @@ a.btn{display:flex;align-items:center;justify-content:center;border-radius:8px;t
 /* Une bande par personne */
 main{padding-top:22px}main.bands{padding-top:0}
 .band{background:var(--c);padding:18px 0 14px;border-bottom:4px solid var(--ink)}
-.band.out{background:#e9e9e9;color:#4c4c4c}
+.band.out{background:#f1eefc;background:color-mix(in srgb,var(--c) 38%,#fff);color:var(--ink)}
 .bh{display:flex;justify-content:space-between;align-items:center;gap:12px}
 .band h2{font-size:31px;margin:0;overflow-wrap:anywhere}
 .band p{margin-top:6px;font-weight:500;line-height:1.3}
