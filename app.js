@@ -74,7 +74,7 @@ const arr = x => Array.isArray(x) ? x : [], obj = x => x && typeof x === 'object
 function tidy(d) {
   const people = arr(d.people).filter(p => ident(p.id)).map(p => ({ id: p.id, name: str(p.name, 20), c: num(p.c), away: !!p.away, ...(p.reward ? { reward: str(p.reward, 50), jokers: num(p.jokers) } : {}), ...(p.rot ? { rot: { on: arr(p.rot.on).slice(0, 14).map(num), ...(p.rot.iso ? { iso: true } : { from: day(p.rot.from) }) } } : {}), ...(p.exc ? { exc: arr(p.exc).map(e => ({ from: day(e.from), to: day(e.to), here: !!e.here })) } : {}) }));
   const has = id => people.some(p => p.id === id);
-  const tasks = arr(d.tasks).filter(t => ident(t.id) && has(t.turn)).map(t => ({ id: t.id, name: str(t.name, 40), every: num(t.every), due: day(t.due), turn: t.turn, who: arr(t.who).filter(has), wd: arr(t.wd).map(num), dom: num(t.dom), hour: num(t.hour), rem: num(t.rem), no: num(t.no) })).filter(t => t.who.includes(t.turn) && (t.every !== 100 || t.wd.some(i => i >= 0 && i < 7)) && t.every >= 0);
+  const tasks = arr(d.tasks).filter(t => ident(t.id) && has(t.turn)).map(t => ({ id: t.id, name: str(t.name, 40), every: num(t.every), due: day(t.due), turn: t.turn, who: arr(t.who).filter(has), wd: arr(t.wd).map(num), dom: num(t.dom), hour: num(t.hour), bh: num(t.bh), bd: num(t.bd), nag: !!t.nag, rem: num(t.rem), no: num(t.no) })).filter(t => t.who.includes(t.turn) && (t.every !== 100 || t.wd.some(i => i >= 0 && i < 7)) && t.every >= 0);
   const log = arr(d.log).map(x => ({ name: str(x.name, 40), by: ident(x.by), at: day(x.at), due: day(x.due), st: ['ok', 'late', 'miss'].includes(x.st) ? x.st : 'ok', ...(x.ex ? { ex: str(x.ex, 60) } : {}) }));
   return { name: str(d.name, 40), people, tasks, log, open: !!d.open, rev: num(d.rev), members: Object.fromEntries(obj(d.members).map(([u, p]) => [u, ident(p)])), bells: Object.fromEntries(obj(d.bells).map(([u, b]) => [u, !!b])), claims: Object.fromEntries(obj(d.claims).filter(([, c]) => c).map(([k, c]) => [k, { due: day(c.due), at: day(c.at), ...(c.ex ? { ex: str(c.ex, 60) } : {}) }])) };
 }
@@ -147,6 +147,13 @@ function plan(t, days) {
   let o = [t.due < today() ? today() : t.due, t.turn], d = t.due;
   while (o && o[0] <= end) { out.push(o); if (!t.every) break; o = advance(t, d, o[1]); d = o?.[0]; }
   return out;
+}
+/* Le rappel d'une tâche : une fois par passage (t.bh = heure, t.bd = jours d'avance, t.nag = chaque jour tant que ce n'est pas fait) */
+function bellFor(t) {
+  const lead = t.every === 1 ? 0 : t.bd || 0, end = plus(today(), lead); let d = t.due;
+  if (t.every) for (let n = step(t, d); n <= end; n = step(t, d)) d = n;
+  const hour = t.bh || (t.hour ? Math.max(8, t.hour - 2) : t.every !== 1 && dow(plus(d, -lead)) > 4 ? 14 : 17);
+  return { date: d, day: plus(d, -lead), hour, key: `r:${t.id}:${t.nag && plus(d, -lead) <= today() ? today() : d}` };
 }
 /* Le deal : une récompense, un nombre de jokers par semaine. Un oubli ou un retard = un joker. */
 function deal(p) {
@@ -467,15 +474,22 @@ function editSheet(t, pre) {
     <label for="tn">Quoi</label><input id="tn" required maxlength="40" value="${esc(x.name)}" placeholder="Vider le lave-vaisselle">
     <label for="te">Fréquence</label><select id="te">${FREQ.map(f => `<option value="${f[0]}" ${f[0] === x.every ? 'selected' : ''}>${f[1]}</option>`).join('')}</select>
     <div id="wdw" class="fort"><div>${DAYS.map((n, i) => `<button type="button" data-a="toggle" data-wd="${i}" aria-pressed="${wd.includes(i)}">${n}</button>`).join('')}</div></div>
+    <div id="dyw" class="fort"><p class="lab">Quel jour de la semaine</p><div>${DAYS.map((n, i) => `<button type="button" data-a="weekday" data-id="${i}" aria-pressed="${dow(x.due) === i}">${n}</button>`).join('')}</div></div>
     <label for="td" id="tdl">Prochaine fois</label><input id="td" type="date" required value="${x.due}">
     <label for="th">Avant quelle heure</label><select id="th"><option value="">Dans la journée</option>${[8, 12, 14, 18, 19, 20, 21, 22].map(h => `<option value="${h}" ${h === x.hour ? 'selected' : ''}>${h} h</option>`).join('')}</select>
+    ${window.PUSH_ON ? `<label for="tb">Le rappel sur le téléphone</label><div class="two2"><select id="tbd" aria-label="Quel jour">${[[0, 'Le jour même'], [1, 'La veille'], [2, '2 jours avant'], [7, 'Une semaine avant']].map(([v, n]) => `<option value="${v}" ${v === (x.bd || 0) ? 'selected' : ''}>${n}</option>`).join('')}</select><select id="tb"><option value="">Heure conseillée</option>${Array.from({ length: 14 }, (_, i) => i + 8).map(h => `<option value="${h}" ${h === x.bh ? 'selected' : ''}>à ${h} h</option>`).join('')}</select></div><label class="tick" id="tnl"><input id="tnag" type="checkbox" ${x.nag ? 'checked' : ''}>Relancer chaque jour tant que ce n'est pas fait</label><p class="mute" id="tbi"></p>` : ''}
     <div id="whw"><p class="lab">Qui participe</p><div class="chips" style="margin:0">${S.people.map(p => `<button type="button" data-a="toggle" data-id="${p.id}" aria-pressed="${x.who.includes(p.id)}">${esc(p.name)}</button>`).join('')}</div></div>
     <label for="tw" id="twl">Prochain tour</label><select id="tw">${S.people.map(p => `<option value="${p.id}" ${p.id === x.turn ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select>
     <p id="terr" class="bad" role="alert"></p>
     <div class="acts"><button class="go full">Enregistrer</button>${t ? `<button type="button" class="bad full" data-a="del" data-id="${t.id}">Supprimer la tâche</button>` : ''}</div></form>`);
   kind();
 }
-function kind() { const e = +$('te').value; $('wdw').hidden = e !== 100; $('whw').hidden = !e; $('tdl').textContent = e ? 'Prochaine fois' : 'Quel jour'; $('twl').textContent = e ? 'Prochain tour' : 'Pour qui'; }
+function bellHint() {
+  if (!$('tb')) return; const e = +$('te').value, due = $('td').value; if (!due) return;
+  const t = { id: '', every: e === 100 ? 7 : e, due, hour: +$('th').value || 0, bh: +$('tb').value || 0, bd: +$('tbd').value || 0 }, b = bellFor(t);
+  $('tbi').textContent = `Un rappel ${e === 1 ? 'par jour' : e === 100 ? 'chaque jour choisi' : e === 7 ? `par semaine, le ${LONG[dow(b.day)]}` : e ? `à chaque fois, le prochain ${on(b.day)}` : on(b.day)} à ${b.hour} h.`;
+}
+function kind() { const e = +$('te').value; $('dyw').hidden = ![7, 14, 28].includes(e); if ($('tb')) { $('tbd').hidden = $('tnl').hidden = e === 1; $('tbd').parentElement.classList.toggle('one', e === 1); } bellHint(); $('wdw').hidden = e !== 100; $('whw').hidden = !e; $('tdl').textContent = e ? 'Prochaine fois' : 'Quel jour'; $('twl').textContent = e ? 'Prochain tour' : 'Pour qui'; }
 
 const ACT = {
   tab(id) { tab = id; draw(); scrollTo(0, 0); },
@@ -572,6 +586,7 @@ const ACT = {
   drawn(id) { const n = $('dn').value.trim() || 'Corvée tirée au sort'; S.tasks.push({ id: rid(), name: n, every: 0, due: today(), who: [id], turn: id }); close(); tab = 'todo'; commit(); toast(`${nameOf(id)} : ${low(n)}. C'est écrit.`); },
   edit(id) { if (!S.people.length) return toast("Ajoutez d'abord une personne."); editSheet(task(id)); },
   once(d) { editSheet(null, { every: 0, due: d || today() }); },
+  weekday(i) { let d = today(); while (dow(d) !== +i) d = plus(d, 1); $('td').value = d; $('dyw').querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x.dataset.id === i)); bellHint(); },
   toggle(id, b) { b.setAttribute('aria-pressed', b.getAttribute('aria-pressed') !== 'true'); },
   del(id) { const old = copy(S), t = task(id); S.tasks = S.tasks.filter(x => x !== t); close(); commit(); toast(`« ${t.name} » supprimé.`, old); },
   pers(id) { ed = copy(person(id)); if (ed.rot && !ed.rot.iso) { const m = monday(today()); ed.rot = { from: m, on: Array.from({ length: 14 }, (_, i) => ed.rot.on[slot(ed, plus(m, i))]) }; } close(); persSheet(); },
@@ -641,11 +656,11 @@ document.addEventListener('submit', e => {
     if (!on.length) return err('Choisissez au moins une personne.');
     if (!on.includes(turn)) return err('Le prochain tour doit revenir à une personne qui participe.');
     if (every === 100) while (!wd.includes(dow(due))) due = plus(due, 1);
-    const old = task(f.dataset.id), keep = old ? old.who.filter(x => on.includes(x)) : [], v = { name, every, wd, dom, hour, due, turn, who: [...keep, ...on.filter(x => !keep.includes(x))] };
+    const old = task(f.dataset.id), keep = old ? old.who.filter(x => on.includes(x)) : [], v = { name, every, wd, dom, hour, ...($('tb') ? { bh: +$('tb').value || 0, bd: every === 1 ? 0 : +$('tbd').value, nag: every !== 1 && $('tnag').checked } : {}), due, turn, who: [...keep, ...on.filter(x => !keep.includes(x))] };
     old ? Object.assign(old, v) : S.tasks.push({ id: rid(), ...v }); close(); stay(commit);
   }
 });
-document.addEventListener('change', e => { if (e.target.id === 'te') kind(); if (e.target.id === 'hname') { S.name = e.target.value.trim(); save(); drawTop(); } });
+document.addEventListener('change', e => { if (e.target.id === 'te') kind(); if (e.target.id === 'td' && e.target.value) $('dyw').querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', +x.dataset.id === dow(e.target.value))); if (/^(td|th|tbd?)$/.test(e.target.id)) bellHint(); if (e.target.id === 'hname') { S.name = e.target.value.trim(); save(); drawTop(); } });
 let shown = today();
 document.addEventListener('visibilitychange', () => { if (!document.hidden && shown !== today() && !D.open) { shown = today(); draw(); } });
 draw(); connect();

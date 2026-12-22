@@ -9,7 +9,7 @@ const lib = new Function(`
   ${cut('const str = (x, n)', 'function adopt(')}
   ${cut('/* Présence', '/* Le deal')}
   ${cut('const KIND = [[', 'const pic = ')}
-  return { load(d) { S = tidy(d); claims = S.claims; S.tasks.forEach(settle); return S; }, claimOf, person, here, gap, when, low, today, kindOf, SAYS };
+  return { load(d) { S = tidy(d); claims = S.claims; S.tasks.forEach(settle); return S; }, claimOf, bellFor, person, here, gap, when, low, today, kindOf, SAYS };
 `)();
 const pick = (l, k) => l[[...k].reduce((a, c) => a + c.charCodeAt(0), 0) % l.length];
 const pl = (n, a, b) => n > 1 ? `${n} ${b}` : `1 ${a}`;
@@ -19,16 +19,12 @@ export function messages(home, uid, mgr, sent, hour) {
   if (hour < 8 || hour > 21) return [];
   const S = lib.load(home), me = S.members[uid], day = lib.today(), out = [];
   const add = (keys, title, body, tag) => { const k = keys.filter(x => !sent[x]); if (k.length) out.push({ keys: k, title, body, tag }); };
-  const mine = me ? S.tasks.filter(t => t.turn === me && lib.gap(t.due) <= 0 && lib.here(lib.person(me), day) && (!lib.claimOf(t) || lib.claimOf(t).ex)) : [];
-  // Le rappel : 2 h avant l'heure limite, ou à 17 h
-  const now = mine.filter(t => hour >= (t.hour ? Math.max(8, t.hour - 2) : 17)), fresh = now.filter(t => !sent[`r:${t.id}:${day}`]);
+  // Le rappel : une fois par passage de la tâche, au jour et à l'heure choisis dans l'appli
+  const fresh = me ? S.tasks.map(t => ({ t, b: lib.bellFor(t) })).filter(({ t, b }) => t.turn === me && b.day <= day && hour >= b.hour && lib.here(lib.person(me), b.date < day ? day : b.date) && (!lib.claimOf(t) || lib.claimOf(t).ex) && !sent[b.key]) : [];
   if (fresh.length) {
-    const t = fresh[0], say = pick(lib.SAYS[lib.kindOf(t.name)][lib.gap(t.due) < 0 ? 0 : 1], day + t.id);
-    add(fresh.map(t => `r:${t.id}:${day}`), fresh.length > 1 ? `${fresh.length} tâches t'attendent` : `${t.name}, ${lib.when(t)}`, `« ${say} »${fresh.length > 1 ? '\n' + fresh.map(t => `${t.name}, ${lib.when(t)}`).join('\n') : ''}`, 'rappel');
+    const { t } = fresh[0], say = pick(lib.SAYS[lib.kindOf(t.name)][lib.gap(t.due) < 0 ? 0 : 1], day + t.id), l = fresh.map(({ t }) => `${t.name}, ${lib.when(t)}`);
+    add(fresh.map(x => x.b.key), l.length > 1 ? `${l.length} tâches t'attendent` : l[0], `« ${say} »${l.length > 1 ? '\n' + l.join('\n') : ''}`, 'rappel');
   }
-  // Dernier appel à 20 h, seulement si le premier rappel est déjà parti avant
-  const left = mine.filter(t => sent[`r:${t.id}:${day}`]);
-  if (hour >= 20 && left.length) add([`d:${day}`], 'Dernier appel', `${left.map(t => t.name).join(', ')}. Il reste la soirée. Tout est possible.`, 'rappel');
   // Refusé
   S.tasks.filter(t => t.turn === me && t.no && !lib.claimOf(t)).forEach(t => add([`n:${t.id}:${t.due}:${t.no}`], 'Refusé. À refaire.', `${t.name} : l'inspection n'est pas passée.`, `n${t.id}`));
   if (mgr && !S.open) {
