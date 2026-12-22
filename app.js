@@ -74,9 +74,10 @@ const arr = x => Array.isArray(x) ? x : [], obj = x => x && typeof x === 'object
 function tidy(d) {
   const people = arr(d.people).filter(p => ident(p.id)).map(p => ({ id: p.id, name: str(p.name, 20), c: num(p.c), away: !!p.away, ...(p.reward ? { reward: str(p.reward, 50), jokers: num(p.jokers) } : {}), ...(p.rot ? { rot: { on: arr(p.rot.on).slice(0, 14).map(num), ...(p.rot.iso ? { iso: true } : { from: day(p.rot.from) }) } } : {}), ...(p.exc ? { exc: arr(p.exc).map(e => ({ from: day(e.from), to: day(e.to), here: !!e.here })) } : {}) }));
   const has = id => people.some(p => p.id === id);
-  const tasks = arr(d.tasks).filter(t => ident(t.id) && has(t.turn)).map(t => ({ id: t.id, name: str(t.name, 40), every: num(t.every), due: day(t.due), turn: t.turn, who: arr(t.who).filter(has), wd: arr(t.wd).map(num), dom: num(t.dom), hour: num(t.hour), bh: num(t.bh), bd: num(t.bd), nag: !!t.nag, rem: num(t.rem), no: num(t.no) })).filter(t => t.who.includes(t.turn) && (t.every !== 100 || t.wd.some(i => i >= 0 && i < 7)) && t.every >= 0);
+  const unit = u => typeof u === 'string' && crew(u).length < 9 && crew(u).every(has);
+  const tasks = arr(d.tasks).filter(t => ident(t.id) && unit(t.turn)).map(t => ({ id: t.id, name: str(t.name, 40), every: num(t.every), due: day(t.due), turn: t.turn, who: arr(t.who).filter(unit), wd: arr(t.wd).map(num), dom: num(t.dom), hour: num(t.hour), bh: num(t.bh), bd: num(t.bd), nag: !!t.nag, rem: num(t.rem), no: num(t.no) })).filter(t => t.who.includes(t.turn) && (t.every !== 100 || t.wd.some(i => i >= 0 && i < 7)) && t.every >= 0);
   const log = arr(d.log).map(x => ({ name: str(x.name, 40), by: ident(x.by), at: day(x.at), due: day(x.due), st: ['ok', 'late', 'miss'].includes(x.st) ? x.st : 'ok', ...(x.ex ? { ex: str(x.ex, 60) } : {}) }));
-  return { name: str(d.name, 40), people, tasks, log, open: !!d.open, rev: num(d.rev), members: Object.fromEntries(obj(d.members).map(([u, p]) => [u, ident(p)])), bells: Object.fromEntries(obj(d.bells).map(([u, b]) => [u, !!b])), claims: Object.fromEntries(obj(d.claims).filter(([, c]) => c).map(([k, c]) => [k, { due: day(c.due), at: day(c.at), ...(c.ex ? { ex: str(c.ex, 60) } : {}) }])) };
+  return { name: str(d.name, 40), people, tasks, log, open: !!d.open, rev: num(d.rev), members: Object.fromEntries(obj(d.members).map(([u, p]) => [u, ident(p)])), bells: Object.fromEntries(obj(d.bells).map(([u, b]) => [u, !!b])), claims: Object.fromEntries(obj(d.claims).filter(([, c]) => c).map(([k, c]) => [k, { due: day(c.due), at: day(c.at), ...(c.by ? { by: ident(c.by) } : {}), ...(c.ex ? { ex: str(c.ex, 60) } : {}) }])) };
 }
 function adopt(d) {
   last = d; if (waiting) return; d = tidy(d);
@@ -93,8 +94,7 @@ function connect() {
   }, () => toast('Connexion perdue. La maison affichée date de la dernière visite.')).catch(() => toast('Pas de connexion. La maison affichée date de la dernière visite.'));
 }
 const person = id => S.people.find(p => p.id === id);
-const nameOf = id => person(id)?.name || 'Ancien membre';
-const colorOf = id => COLORS[(person(id)?.c ?? 7) % COLORS.length];
+const colorOf = u => { const l = crew(u).map(id => COLORS[(person(id)?.c ?? 7) % COLORS.length]), w = 100 / l.length; return l.length > 1 ? `linear-gradient(90deg,${l.map((c, i) => `${c} ${i * w}% ${(i + 1) * w}%`).join(',')})` : l[0]; };
 const task = id => S.tasks.find(t => t.id === id);
 
 /* Présence : cycle de 14 jours (garde alternée), plus des exceptions (vacances) */
@@ -111,10 +111,14 @@ function presence(p) {
   const n = p.rot && p.rot.on.filter(Boolean).length, x = (p.exc || []).filter(e => e.to >= today()).length;
   return (p.away ? 'Absent pour le moment' : !p.rot ? 'Toujours là' : `Là ${n} jour${n > 1 ? 's' : ''} sur 14`) + (x ? `, ${x} exception${x > 1 ? 's' : ''}` : '');
 }
+/* Un tour revient à une personne ('a') ou à une équipe ('a+b') */
+const crew = u => String(u || '').split('+'), isIn = (u, id) => !!id && crew(u).includes(id), duo = u => crew(u).length > 1;
+const nameOf = u => { const l = crew(u).map(id => person(id)?.name || 'Ancien membre'); return l.length > 1 ? l.slice(0, -1).join(', ') + ' et ' + l.at(-1) : l[0]; };
+const there = (u, d) => crew(u).some(id => here(person(id), d));
 /* Les tours : ordre fixe dans t.who. Seuls ceux qui sont là ce jour-là prennent un tour. */
 function after(t, id, d) {
   const l = t.who, i = l.indexOf(id);
-  for (let k = 1; k <= l.length; k++) { const n = l[(i + k + l.length) % l.length]; if (here(person(n), d)) return n; }
+  for (let k = 1; k <= l.length; k++) { const n = l[(i + k + l.length) % l.length]; if (there(n, d)) return n; }
   return null;
 }
 function step(t, d) {
@@ -126,18 +130,21 @@ function step(t, d) {
 function advance(t, d, who, keep) {
   for (let i = 0; i < 400; i++) {
     d = step(t, d); if (d <= today()) continue;
-    if (keep && here(person(who), d)) return [d, who];
+    if (keep && there(who, d)) return [d, who];
     const w = after(t, who, d); if (w) return [d, w];
   }
   return null;
 }
-const note = (t, by, st, ex) => { S.log.push({ name: t.name, by, at: today(), due: t.due, st, ex }); if (S.log.length > 600) S.log = S.log.slice(-600); };
+const note = (t, by, st, ex) => {
+  const d = t.due < today() ? t.due : today(), l = crew(by), h = duo(by) ? l.filter(id => here(person(id), d)) : l;
+  (h.length ? h : l).forEach(id => S.log.push({ name: t.name, by: id, at: today(), due: t.due, st, ex })); if (S.log.length > 600) S.log = S.log.slice(-600);
+};
 /* Remet les tours d'aplomb quand quelqu'un est parti. Partir sans avoir fait sa tâche compte quand même. */
 function settle(t) {
   if (!t.every || claimOf(t)) return false;
-  const late = t.due < today(), ref = late ? today() : t.due, p = person(t.turn);
-  if (here(p, ref)) return false;
-  if (late && here(p, t.due)) { note(t, t.turn, 'miss', 'parti sans le faire'); t.rem = 0; }
+  const late = t.due < today(), ref = late ? today() : t.due;
+  if (there(t.turn, ref)) return false;
+  if (late && there(t.turn, t.due)) { note(t, t.turn, 'miss', 'parti sans le faire'); t.rem = 0; }
   const w = after(t, t.turn, ref); if (w) { t.turn = w; if (late) t.due = today(); return true; }
   const n = advance(t, t.due, t.turn); if (n) { [t.due, t.turn] = n; return true; }
   return false;
@@ -159,7 +166,7 @@ function bellFor(t) {
 function deal(p) {
   if (!p.reward) return null;
   const mon = monday(today()), all = p.jokers ?? 1;
-  const used = S.log.filter(x => x.by === p.id && x.at >= mon && (x.st === 'miss' || x.st === 'late')).length + S.tasks.filter(t => t.turn === p.id && t.due < today() && claimOf(t)?.at !== undefined ? claimOf(t).ex || claimOf(t).at > t.due : t.turn === p.id && t.due < today()).length;
+  const used = S.log.filter(x => x.by === p.id && x.at >= mon && (x.st === 'miss' || x.st === 'late')).length + S.tasks.filter(t => isIn(t.turn, p.id) && t.due < today() && claimOf(t)?.at !== undefined ? claimOf(t).ex || claimOf(t).at > t.due : isIn(t.turn, p.id) && t.due < today()).length;
   return { used, all, left: all - used, lost: used > all };
 }
 function dealText(p) {
@@ -173,11 +180,11 @@ function addPerson(name) {
   S.people.push(p);
 }
 function dropPerson(id) {
+  const cutOut = u => crew(u).filter(x => x !== id).join('+');
   S.tasks.forEach(t => {
-    if (!t.who.includes(id)) return;
-    if (t.turn === id) t.turn = after(t, id, today());
-    t.who = t.who.filter(x => x !== id);
-    if (!t.who.includes(t.turn)) t.turn = t.who[0];
+    if (!t.who.some(u => isIn(u, id))) return;
+    const next = cutOut(t.turn) || cutOut(after(t, t.turn, today()));
+    t.who = [...new Set(t.who.map(cutOut).filter(Boolean))]; t.turn = t.who.includes(next) ? next : t.who[0];
   });
   S.tasks = S.tasks.filter(t => t.who.length);
   S.people = S.people.filter(p => p.id !== id);
@@ -187,19 +194,23 @@ function start(names) {
   const mk = (name, every, who) => { const i = S.tasks.length; S.tasks.push({ id: rid(), name, every, who, turn: who[i % who.length], due: plus(today(), every < 7 ? 0 : i % 6) }); };
   const all = S.people.map(p => p.id);
   PRESETS.filter(p => names.includes(p[0])).forEach(([n, e, own]) => own ? all.forEach(id => mk(n, e, [id])) : mk(n, e, [...all]));
-  delete S.pick; S.ready = true;
+  (S.keep || []).filter(k => !names.includes(k.name)).forEach(k => (PRESETS.find(p => p[0] === k.name)?.[2] ? all.map(id => [id]) : [[...all]]).forEach(who => {
+    const t = { ...k, id: rid(), who, turn: who[S.tasks.length % who.length] }; while (t.due < today()) t.due = step(t, t.due); S.tasks.push(t);
+  }));
+  delete S.pick; delete S.keep; S.ready = true;
 }
 const sorted = l => [...l].sort((a, b) => a.due < b.due ? -1 : a.due > b.due ? 1 : (a.hour || 24) - (b.hour || 24));
 
 /* Messages : c'est l'appli qui parle, pas le parent */
 function remindText(t) {
-  const p = person(t.turn), r = t.rem || 0, k = dealText(p);
-  const a = gap(t.due) < 0 ? `${p.name}, « ${low(t.name)} » : ${when(t)}. Ça ne s'est toujours pas fait tout seul.` : `${p.name}, ${r ? `rappel n° ${r + 1}` : "c'est ton tour"} : ${low(t.name)}, ${when(t)}.`;
+  const n = nameOf(t.turn), r = t.rem || 0, k = crew(t.turn).map(id => person(id)).filter(p => p && dealText(p)).map(p => (duo(t.turn) ? `${p.name}. ` : '') + dealText(p)).join('\n');
+  const a = gap(t.due) < 0 ? `${n}, « ${low(t.name)} » : ${when(t)}. Ça ne s'est toujours pas fait tout seul.` : `${n}, ${r ? `rappel n° ${r + 1}` : `c'est ${duo(t.turn) ? 'votre' : 'ton'} tour`} : ${low(t.name)}, ${when(t)}.`;
   return a + (k ? `\n${k}` : '') + "\n\nMessage de l'appli À qui le tour ? Inutile de négocier avec elle.";
 }
+const mates = (u, id) => duo(u) ? ` avec ${nameOf(crew(u).filter(x => x !== id).join('+'))}` : '';
 function weekOf(p) {
-  const l = S.tasks.flatMap(t => plan(t, 7).filter(o => o[1] === p.id).map(o => [o[0], t])).sort((a, b) => a[0] < b[0] ? -1 : 1), k = dealText(p);
-  return `${p.name}, ta semaine :\n` + (l.length ? l.map(([d, t]) => `- ${cap(fmt(d, { weekday: 'long', day: 'numeric' }))} : ${low(t.name)}${t.hour ? ` (avant ${t.hour} h)` : ''}`).join('\n') : '- Rien. Profite.') + (k ? `\n\nLe deal. ${k}` : '');
+  const l = S.tasks.flatMap(t => plan(t, 7).filter(o => isIn(o[1], p.id)).map(o => [o[0], t, o[1]])).sort((a, b) => a[0] < b[0] ? -1 : 1), k = dealText(p);
+  return `${p.name}, ta semaine :\n` + (l.length ? l.map(([d, t, u]) => `- ${cap(fmt(d, { weekday: 'long', day: 'numeric' }))} : ${low(t.name)}${mates(u, p.id)}${t.hour ? ` (avant ${t.hour} h)` : ''}`).join('\n') : '- Rien. Profite.') + (k ? `\n\nLe deal. ${k}` : '');
 }
 function allWeek() {
   const m = occ(7); let s = `À qui le tour ? ${S.name}\n`;
@@ -251,20 +262,20 @@ function drawTop() {
   if (!S.ready) return show('hot', 'trash', 'Ça fait trois fois qu\'on vous le demande.', 'Arrêtez de répéter.', "Chacun sait ce qu'il a à faire, quand, et ce qu'il y gagne. L'appli tient les comptes, vous gardez votre voix.");
   if (tab !== 'todo') { const x = { week: ['sky', 'note', 'Le calendrier'], stats: ['vio', 'dust', 'Les faits'], home: ['sun', 'sofa', 'La maison'] }[tab]; T.className = x[0]; T.innerHTML = bar + `<div class="w sub"><h1>${x[2]}</h1>${pic(x[1])}</div>`; return; }
   const l = sorted(S.tasks), late = l.filter(t => gap(t.due) < 0), now = l.filter(t => gap(t.due) === 0), a = late[0], b = now[0];
-  if (a) { const k = kindOf(a.name); show('hot', k, pickOf(SAYS[k][0], a.id), `${nameOf(a.turn)}, on t'attend.`, `${a.name}, ${when(a)}.${late.length > 1 ? ` Et ${pl(late.length - 1, 'autre')} en retard.` : ''}`); }
-  else if (b) { const k = kindOf(b.name); show('sun', k, pickOf(SAYS[k][1], b.id), now.length > 1 ? `${now.length} tâches. Zéro débat.` : `${nameOf(b.turn)}, plus que toi.`, `On commence par : ${low(b.name)}, ${nameOf(b.turn)}.`); }
+  if (a) { const k = kindOf(a.name); show('hot', k, pickOf(SAYS[k][0], a.id), `${nameOf(a.turn)}, on ${duo(a.turn) ? 'vous' : 't\''}${duo(a.turn) ? ' ' : ''}attend.`, `${a.name}, ${when(a)}.${late.length > 1 ? ` Et ${pl(late.length - 1, 'autre')} en retard.` : ''}`); }
+  else if (b) { const k = kindOf(b.name); show('sun', k, pickOf(SAYS[k][1], b.id), now.length > 1 ? `${now.length} tâches. Zéro débat.` : `${nameOf(b.turn)}, plus que ${duo(b.turn) ? 'vous' : 'toi'}.`, `On commence par : ${low(b.name)}, ${nameOf(b.turn)}.`); }
   else show('mint', 'sofa', l.length ? pickOf(SAYS.sofa[0]) : 'Aucune tâche ? Suspect.', l.length ? 'Tout est fait !' : 'Rien à faire', l[0] ? `Prochain tour : ${nameOf(l[0].turn)}, ${low(l[0].name)}, ${when(l[0])}.` : '');
 }
 const jk = k => `<span class="jk" role="img" aria-label="${pl(Math.max(0, k.left), 'joker')} sur ${k.all}">${Array.from({ length: k.all }, (_, i) => `<i class="${i < k.left ? '' : 'off'}">J</i>`).join('')}</span>`;
 function job(t, p) {
   const c = claimOf(t), b = (a, k, x) => `<button class="${k}" data-a="${a}" data-id="${t.id}" aria-label="${esc(t.name)} : ${x.toLowerCase()}">${x}</button>`;
-  const sub = `${gap(t.due) < 0 ? `<em>${esc(cap(when(t)))}</em>` : esc(cap(when(t)))}${t.rem ? ` Rappelé ${t.rem} fois.` : ''}${t.no ? ' Refusé, à refaire.' : ''}${c ? c.ex ? ` <q>${esc(c.ex)}</q>` : ` <strong>${p.id === mine() ? 'En attente de validation.' : 'Dit que c\'est fait.'}</strong>` : ''}`;
+  const sub = `${gap(t.due) < 0 ? `<em>${esc(cap(when(t)))}</em>` : esc(cap(when(t)))}${t.rem ? ` Rappelé ${t.rem} fois.` : ''}${t.no ? ' Refusé, à refaire.' : ''}${c ? c.ex ? ` <q>${esc(c.ex)}</q>` : ` <strong>${p.id === mine() ? 'En attente de validation.' : duo(t.turn) && c.by ? `${esc(nameOf(c.by))} dit que c'est fait.` : 'Dit que c\'est fait.'}</strong>` : ''}`;
   const act = can() ? (c && !c.ex ? b('done', 'ok', 'Valider') + b('refuse', 'no', 'Refuser') : b('done', 'ok', 'Fait') + b('miss', 'no', 'Pas fait'))
     : p.id === mine() ? (c ? b('unclaim', 'no', 'Annuler') : b('claim', 'ok', "C'est fait") + b('plead', 'no', 'Une excuse')) : '';
-  return `<div class="job ${gap(t.due) < 0 ? 'late' : ''}"><button class="tx" data-a="open" data-id="${t.id}"><b>${esc(t.name)}</b><span>${sub}</span></button>${act}</div>`;
+  return `<div class="job ${gap(t.due) < 0 ? 'late' : ''}"><button class="tx" data-a="open" data-id="${t.id}"><b>${esc(t.name)}${esc(mates(t.turn, p.id))}</b><span>${sub}</span></button>${act}</div>`;
 }
 function band(p) {
-  const l = sorted(S.tasks.filter(t => t.turn === p.id)), d = l.filter(t => gap(t.due) <= 0), nx = l.find(t => gap(t.due) > 0), k = deal(p), inn = here(p, today()), b = !inn && back(p);
+  const l = sorted(S.tasks.filter(t => isIn(t.turn, p.id))), d = l.filter(t => gap(t.due) <= 0), nx = l.find(t => gap(t.due) > 0), k = deal(p), inn = here(p, today()), b = !inn && back(p);
   return `<section class="band ${inn ? '' : 'out'}" style="--c:${colorOf(p.id)}"><div class="w"><div class="bh"><h2>${esc(p.name)}</h2>${k && inn && k.all ? jk(k) : ''}</div>
     ${!inn ? `<p>Pas là${b ? `, retour ${esc(on(b))}` : ''}. Aucun tour en attendant.</p>` : k ? `<p>${esc(dealText(p))}</p>` : ''}
     ${d.map(t => job(t, p)).join('')}
@@ -277,7 +288,7 @@ const ST = { ok: 'fait', late: 'fait en retard', miss: 'pas fait' };
 
 const VIEWS = {
   todo() {
-    const w = p => { const l = S.tasks.filter(t => t.turn === p.id && gap(t.due) <= 0); return !here(p, today()) ? 3 : l.some(t => gap(t.due) < 0) ? 0 : l.length ? 1 : 2; };
+    const w = p => { const l = S.tasks.filter(t => isIn(t.turn, p.id) && gap(t.due) <= 0); return !here(p, today()) ? 3 : l.some(t => gap(t.due) < 0) ? 0 : l.length ? 1 : 2; };
     const m = mine();
     return bellCard() + [...S.people].sort((a, b) => (b.id === m) - (a.id === m) || w(a) - w(b)).map(band).join('') + (!can() ? '' : `<div class="w"><div class="acts two"><button class="go full" data-a="draw">Qui s'y colle ? Tirer au sort</button><button class="alt full" data-a="edit" data-id="">Ajouter une tâche régulière</button><button class="alt full" data-a="once" data-id="">Ajouter une tâche unique</button><button class="alt full" data-a="share">Envoyer le planning à tous</button>${window.NET && !H.cur ? '<button class="alt full" data-a="share1">Partager la maison</button>' : ''}</div></div>`);
   },
@@ -308,9 +319,9 @@ const VIEWS = {
     if (!can()) return `<h2>Vous êtes ${esc(person(mine())?.name || 'en visite')}</h2><p>Quand une tâche est faite, touchez « C'est fait ». Quelqu'un qui gère la maison valide.</p><div class="acts"><button class="alt full" data-a="whoami">Changer de prénom</button>${bellBtn()}</div>${homes()}${LINKS}`;
     return `<h2>Les habitants</h2><p class="mute">Le deal, la garde alternée et les vacances se règlent ici.</p>${people()}
       <h2>Les tâches</h2>${S.tasks.map(t => `<div class="row"><span class="n">${esc(t.name)}<small>${esc(freq(t))}${t.who.length === 1 ? `, ${esc(nameOf(t.who[0]))}` : ''}</small></span><button class="alt" data-a="edit" data-id="${t.id}" aria-label="Modifier ${esc(t.name)}">Modifier</button></div>`).join('')}
-      <div class="acts"><button class="alt full" data-a="edit" data-id="">Ajouter une tâche</button></div>
+      <div class="acts"><button class="alt full" data-a="edit" data-id="">Ajouter une tâche</button><button class="alt full" data-a="presets">Choisir dans la liste</button></div>
       <h2>Le nom de la maison</h2><input id="hname" maxlength="40" value="${esc(S.name)}" aria-label="Nom de la maison" placeholder="Chez nous, l'hôtel gratuit…">
-      ${homes()}${H.cur ? '' : `<p class="mute" style="margin-top:26px">Vos données restent sur cet appareil${window.NET ? ' tant que vous ne partagez pas la maison' : ''}.</p>`+'<button class="bad" style="padding:0" data-a="reset">Tout effacer et recommencer</button>'}${LINKS}`;
+      ${homes()}${H.cur ? '' : `<p class="mute" style="margin-top:26px">Vos données restent sur cet appareil${window.NET ? ' tant que vous ne partagez pas la maison' : ''}.</p>`+''}<button class="bad" style="padding:0" data-a="reset">Effacer et recommencer</button>${LINKS}`;
   }
 };
 
@@ -373,7 +384,7 @@ const monthDays = a => Array.from({ length: new Date(a.getFullYear(), a.getMonth
 function month() {
   const a = monthAt(calOff), ds = monthDays(a), m = occ(Math.max(0, gap(ds.at(-1)) + 1));
   const cells = ds.map((d, i) => {
-    const l = dayList(d, m).filter(x => !calWho || x.who === calWho);
+    const l = dayList(d, m).filter(x => !calWho || isIn(x.who, calWho));
     return `<button class="cell ${d === today() ? 'is' : d < today() ? 'old' : ''}" ${shade(d)} data-a="day" data-id="${d}" aria-label="${esc(fmt(d, { weekday: 'long', day: 'numeric', month: 'long' }))}, ${pl(l.length, 'tâche')}${calWho ? (here(person(calWho), d) ? ', là' : ', pas là') : ''}"><b>${i + 1}${l.some(x => x.rare) ? '<sup>*</sup>' : ''}</b>${l.slice(0, 5).map(x => `<i style="background:${calWho ? 'var(--ink)' : colorOf(x.who)}"></i>`).join('')}</button>`;
   }).join('');
   return `<div class="mhead"><button data-a="move" data-id="-1" aria-label="Mois précédent" ${calOff <= -1 ? 'disabled' : ''}>‹</button><h2>${cap(a.toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' }))}</h2><button data-a="move" data-id="1" aria-label="Mois suivant" ${calOff >= 12 ? 'disabled' : ''}>›</button></div>
@@ -381,7 +392,7 @@ function month() {
     <p class="mute" style="margin-top:14px">Un trait par tâche, à la couleur de la personne. L'étoile signale une date à retenir. Touchez un jour pour le détail ou pour ajouter une tâche.</p>`;
 }
 function year() {
-  const m = occ(gap(monthDays(monthAt(11)).at(-1)) + 1), rare = Object.keys(m).sort().flatMap(d => m[d].filter(x => x.rare && (!calWho || x.who === calWho)).map(x => ({ ...x, d })));
+  const m = occ(gap(monthDays(monthAt(11)).at(-1)) + 1), rare = Object.keys(m).sort().flatMap(d => m[d].filter(x => x.rare && (!calWho || isIn(x.who, calWho))).map(x => ({ ...x, d })));
   return `<div class="year">${Array.from({ length: 12 }, (_, o) => {
     const a = monthAt(o), ds = monthDays(a), n = a.toLocaleDateString('fr-FR', { month: 'long' });
     return `<button data-a="goto" data-id="${o}" aria-label="Ouvrir ${n} ${a.getFullYear()}"><b>${cap(n)}${o === 0 || a.getMonth() === 0 ? ` ${a.getFullYear()}` : ''}</b><span class="mm">${'<i></i>'.repeat(dow(ds[0]))}${ds.map((d, i) => `<i class="${d === today() ? 'is' : ''} ${m[d]?.some(x => x.rare) ? 'ev' : ''}" ${shade(d)}>${i + 1}</i>`).join('')}</span></button>`;
@@ -419,7 +430,7 @@ const LINKS = `<p class="links"><a href="presentation/">À propos</a> · <a href
 function setup() {
   const pick = S.pick || (S.pick = []);
   return `<h2>Qui participe ?</h2><p class="mute">Mettez-vous dans la liste, ou pas : l'appli marche dans les deux cas. Garde alternée et deal se règlent ensuite.</p>${people()}
-    <h2>Ce qui ne se fait pas tout seul</h2><div class="chips">${PRESETS.map(p => `<button data-a="pick" data-id="${esc(p[0])}" aria-pressed="${pick.includes(p[0])}">${esc(p[0])}</button>`).join('')}</div>
+    ${S.keep?.length ? `<h2>Vos tâches sont gardées</h2><p>${esc(S.keep.map(t => t.name).join(', '))}.</p><h2>En ajouter d'autres ?</h2>` : '<h2>Ce qui ne se fait pas tout seul</h2>'}<div class="chips">${PRESETS.filter(p => !S.keep?.some(t => t.name === p[0])).map(p => `<button data-a="pick" data-id="${esc(p[0])}" aria-pressed="${pick.includes(p[0])}">${esc(p[0])}</button>`).join('')}</div>
     <div class="acts"><button class="go full" data-a="start">C'est écrit, on y va</button><button class="full" data-a="demo">Voir un exemple</button>${window.NET ? '<button class="full" data-a="paste">Rejoindre une maison avec un lien</button>' : ''}</div>${LINKS}`;
 }
 const NAV = [['todo', "Aujourd'hui", 'M4 12l5 5L20 6'], ['week', 'Calendrier', 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4'], ['stats', 'Les faits', 'M4 6h10M4 12h16M4 18h6'], ['home', 'Maison', 'M4 11l8-7 8 7v9H4zM10 20v-6h4v6']];
@@ -432,6 +443,7 @@ function draw() {
   $('main').innerHTML = b ? VIEWS.todo() : `<div class="w">${S.ready ? VIEWS[tab]() : setup()}</div>`;
 }
 const commit = () => { save(); draw(); if (saveFailed) toast("Impossible d'enregistrer sur cet appareil."); };
+const keepY = f => { const y = D.scrollTop; f(); D.scrollTop = y; };
 const stay = f => { const y = scrollY; f(); scrollTo(0, y); };
 let tt;
 function toast(m, u) {
@@ -455,21 +467,48 @@ function finish(t, keep) {
   return n;
 }
 function markDone(t, by) {
-  const old = copy(S), other = by !== t.turn, c = claimOf(t);
-  if (other) { note(t, t.turn, 'miss', `fait par ${nameOf(by)}`); note(t, by, 'ok'); } else note(t, by, (c && !c.ex ? c.at : today()) > t.due ? 'late' : 'ok');
+  const old = copy(S), c = claimOf(t), rest = crew(t.turn).filter(id => !isIn(by, id)), other = !crew(by).some(id => isIn(t.turn, id));
+  if (rest.length) note(t, rest.join('+'), 'miss', `fait par ${nameOf(by)}`);
+  note(t, by, !other && (c && !c.ex ? c.at : today()) > t.due ? 'late' : 'ok');
   const n = finish(t); close(); commit(); stamp(STAMPS[S.log.length % STAMPS.length]);
   toast((other ? `Noté. Merci ${nameOf(by)}.` : YES[S.log.length % YES.length]) + (n ? ` Ensuite : ${nameOf(n[1])}, ${on(n[0])}.` : ''), old);
 }
 function markMiss(t, ex) {
-  const old = copy(S), p = person(t.turn); note(t, t.turn, 'miss', ex);
-  const n = finish(t, true); close(); commit(); const k = deal(p);
-  toast(['Noté.', k && (k.lost ? `${p.reward} : perdu cette semaine.` : k.left ? `Reste ${pl(k.left, 'joker')}.` : 'Plus aucun joker.'), !t.every ? "C'est reporté à demain." : n?.[1] === p.id ? `Le prochain tour est encore pour ${p.name}.` : ''].filter(Boolean).join(' '), old);
+  const old = copy(S), u = t.turn; note(t, u, 'miss', ex);
+  const n = finish(t, true); close(); commit();
+  const k = crew(u).map(id => person(id)).filter(p => p && deal(p)).map(p => { const d = deal(p), w = duo(u) ? `${p.name} : ` : ''; return w + (d.lost ? `${p.reward} : perdu cette semaine.` : d.left ? `reste ${pl(d.left, 'joker')}.` : 'plus aucun joker.'); }).join(' ');
+  toast(['Noté.', k, !t.every ? "C'est reporté à demain." : n?.[1] === u ? `Le prochain tour est encore pour ${nameOf(u)}.` : ''].filter(Boolean).join(' '), old);
 }
 function shareSheet(title, text, id = '') {
   open(`<h2>${esc(title)}</h2><div class="msg" id="msg">${esc(text)}</div><div class="acts"><a class="btn wa" target="_blank" rel="noopener" data-a="sent" data-id="${id}" href="https://wa.me/?text=${encodeURIComponent(text)}">Envoyer sur WhatsApp</a><button class="alt full" data-a="copy" data-id="${id}">Copier le message</button></div>`);
 }
+/* Tours d'une tâche en cours de réglage : F.ind = chacun son tour, F.eq = par équipes */
+let F = null;
+const units = () => F.eq ? F.eq.filter(l => l.length).map(l => S.people.map(p => p.id).filter(id => l.includes(id)).join('+')) : F.ind;
+function turns() {
+  const e = +$('te').value, b = (a, id, on, x = '') => `<button type="button" data-a="${a}" data-id="${id}" ${x} aria-pressed="${on}">${esc(nameOf(id))}</button>`;
+  $('whw').innerHTML = !e ? '' : `<p class="lab">Les tours</p><div class="switch two3"><button type="button" data-a="tmode" data-id="" aria-pressed="${!F.eq}">Chacun son tour</button><button type="button" data-a="tmode" data-id="1" aria-pressed="${!!F.eq}">Par équipes</button></div>`
+    + (F.eq ? F.eq.map((l, i) => `<div class="tour"><p><b>Tour ${i + 1}</b>${F.eq.length > 2 ? `<button type="button" class="mute" data-a="tdel" data-id="${i}">Retirer</button>` : ''}</p><div class="chips">${S.people.map(p => b('tin', p.id, l.includes(p.id), `data-i="${i}"`)).join('')}</div></div>`).join('') + '<button type="button" class="alt full" data-a="tadd">Ajouter un tour</button>'
+      : `<div class="chips" style="margin:0">${S.people.map(p => b('part', p.id, F.ind.includes(p.id))).join('')}</div>`);
+  const l = e ? units() : [...S.people.map(p => p.id), ...(duo(F.turn) ? [F.turn] : [])]; if (!l.includes(F.turn)) F.turn = l[0];
+  $('tw').innerHTML = l.map(u => `<option value="${u}" ${u === F.turn ? 'selected' : ''}>${esc(nameOf(u))}</option>`).join('');
+  const oth = S.tasks.filter(t => t.every && t.id !== F.id);
+  $('tsm').innerHTML = e && F.eq && oth.length ? `<p class="lab">Mêmes jours et mêmes tours aussi pour</p><div class="chips" style="margin:0">${oth.map(t => `<button type="button" data-a="toggle" data-same="${t.id}" aria-pressed="${!!F.same?.includes(t.id)}">${esc(t.name)}</button>`).join('')}</div>` : '';
+  preview();
+}
+/* Montre les prochains passages, pour vérifier d'un coup d'œil */
+function preview() {
+  const e = +$('te').value, who = units(), wd = [...D.querySelectorAll('[data-wd][aria-pressed=true]')].map(b => +b.dataset.wd), z = $('tpv'); let due = $('td').value;
+  if (z.hidden = !e || !due || who.length < 2 || e === 100 && !wd.length) return;
+  if (e === 100) while (!wd.includes(dow(due))) due = plus(due, 1);
+  const t = { every: e, wd, dom: +due.slice(8), due, who, turn: F.turn }, out = []; let o = [due, there(F.turn, due) ? F.turn : after(t, F.turn, due) || F.turn];
+  while (o && out.length < 4) { out.push(o); o = advance(t, o[0], o[1]); }
+  const w = e * who.length / 7;
+  z.textContent = out.map(([d, u]) => `${cap(fmt(d, { weekday: 'short', day: 'numeric', month: 'short' }))} : ${nameOf(u)}`).join('\n') + (e < 100 && e % 7 === 0 ? `\nChaque tour revient toutes les ${w} semaines.` : '');
+}
 function editSheet(t, pre) {
-  const x = t || { name: '', every: 7, due: today(), who: S.people.map(p => p.id), turn: S.people[0]?.id, ...pre }, wd = x.wd || [dow(x.due)];
+  const x = t || { name: '', every: 7, due: today(), who: S.people.map(p => p.id), turn: S.people[0]?.id, ...pre }, wd = x.wd?.length ? x.wd : [dow(x.due)];
+  F = { id: t?.id, ind: x.who.filter(u => !duo(u)), eq: x.who.some(duo) ? x.who.map(crew) : null, turn: x.turn };
   open(`<h2>${t ? 'Modifier la tâche' : 'Nouvelle tâche'}</h2><form data-f="task" data-id="${t ? t.id : ''}">
     <label for="tn">Quoi</label><input id="tn" required maxlength="40" value="${esc(x.name)}" placeholder="Vider le lave-vaisselle">
     <label for="te">Fréquence</label><select id="te">${FREQ.map(f => `<option value="${f[0]}" ${f[0] === x.every ? 'selected' : ''}>${f[1]}</option>`).join('')}</select>
@@ -478,8 +517,8 @@ function editSheet(t, pre) {
     <label for="td" id="tdl">Prochaine fois</label><input id="td" type="date" required value="${x.due}">
     <label for="th">Avant quelle heure</label><select id="th"><option value="">Dans la journée</option>${[8, 12, 14, 18, 19, 20, 21, 22].map(h => `<option value="${h}" ${h === x.hour ? 'selected' : ''}>${h} h</option>`).join('')}</select>
     ${window.PUSH_ON ? `<label for="tb">Le rappel sur le téléphone</label><div class="two2"><select id="tbd" aria-label="Quel jour">${[[0, 'Le jour même'], [1, 'La veille'], [2, '2 jours avant'], [7, 'Une semaine avant']].map(([v, n]) => `<option value="${v}" ${v === (x.bd || 0) ? 'selected' : ''}>${n}</option>`).join('')}</select><select id="tb"><option value="">Heure conseillée</option>${Array.from({ length: 14 }, (_, i) => i + 8).map(h => `<option value="${h}" ${h === x.bh ? 'selected' : ''}>à ${h} h</option>`).join('')}</select></div><label class="tick" id="tnl"><input id="tnag" type="checkbox" ${x.nag ? 'checked' : ''}>Relancer chaque jour tant que ce n'est pas fait</label><p class="mute" id="tbi"></p>` : ''}
-    <div id="whw"><p class="lab">Qui participe</p><div class="chips" style="margin:0">${S.people.map(p => `<button type="button" data-a="toggle" data-id="${p.id}" aria-pressed="${x.who.includes(p.id)}">${esc(p.name)}</button>`).join('')}</div></div>
-    <label for="tw" id="twl">Prochain tour</label><select id="tw">${S.people.map(p => `<option value="${p.id}" ${p.id === x.turn ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select>
+    <div id="whw"></div>
+    <label for="tw" id="twl">Prochain tour</label><select id="tw"></select><p id="tpv" class="msg"></p><div id="tsm"></div>
     <p id="terr" class="bad" role="alert"></p>
     <div class="acts"><button class="go full">Enregistrer</button>${t ? `<button type="button" class="bad full" data-a="del" data-id="${t.id}">Supprimer la tâche</button>` : ''}</div></form>`);
   kind();
@@ -489,21 +528,21 @@ function bellHint() {
   const t = { id: '', every: e === 100 ? 7 : e, due, hour: +$('th').value || 0, bh: +$('tb').value || 0, bd: +$('tbd').value || 0 }, b = bellFor(t);
   $('tbi').textContent = `Un rappel ${e === 1 ? 'par jour' : e === 100 ? 'chaque jour choisi' : e === 7 ? `par semaine, le ${LONG[dow(b.day)]}` : e ? `à chaque fois, le prochain ${on(b.day)}` : on(b.day)} à ${b.hour} h.`;
 }
-function kind() { const e = +$('te').value; $('dyw').hidden = ![7, 14, 28].includes(e); if ($('tb')) { $('tbd').hidden = $('tnl').hidden = e === 1; $('tbd').parentElement.classList.toggle('one', e === 1); } bellHint(); $('wdw').hidden = e !== 100; $('whw').hidden = !e; $('tdl').textContent = e ? 'Prochaine fois' : 'Quel jour'; $('twl').textContent = e ? 'Prochain tour' : 'Pour qui'; }
+function kind() { const e = +$('te').value; $('dyw').hidden = ![7, 14, 28].includes(e); if ($('tb')) { $('tbd').hidden = $('tnl').hidden = e === 1; $('tbd').parentElement.classList.toggle('one', e === 1); } bellHint(); turns(); $('wdw').hidden = e !== 100; $('whw').hidden = !e; $('tdl').textContent = e ? 'Prochaine fois' : 'Quel jour'; $('twl').textContent = e ? 'Prochain tour' : 'Pour qui'; }
 
 const ACT = {
   tab(id) { tab = id; draw(); scrollTo(0, 0); },
   done(id) { const t = task(id); if (t) markDone(t, t.turn); },
   by(id, b) { const t = task(b.dataset.t); if (t) markDone(t, id); },
   miss(id) {
-    const t = task(id), p = person(t.turn), c = claimOf(t);
+    const t = task(id), c = claimOf(t);
     if (c?.ex) return markMiss(t, c.ex);
-    open(`<h2>Et l'excuse, cette fois ?</h2><p class="mute">${esc(p.name)}, ${esc(low(t.name))}</p><div class="excs">${EXCUSES.map((e, i) => `<button data-a="excuse" data-id="${i}" data-t="${id}">${esc(e)}</button>`).join('')}</div>`);
+    open(`<h2>Et l'excuse, cette fois ?</h2><p class="mute">${esc(nameOf(t.turn))}, ${esc(low(t.name))}</p><div class="excs">${EXCUSES.map((e, i) => `<button data-a="excuse" data-id="${i}" data-t="${id}">${esc(e)}</button>`).join('')}</div>`);
   },
-  refuse(id) { const t = task(id), old = copy(S); t.no = (t.no || 0) + 1; drops.push(id); delete claims[id]; commit(); toast(`Refusé. ${nameOf(t.turn)} est prié de revoir sa copie.`, old); },
-  async claim(id) { const t = task(id); await ACT.say(t, { due: t.due, at: today() }) && toast("Noté. Quelqu'un va venir vérifier."); },
+  refuse(id) { const t = task(id), old = copy(S); t.no = (t.no || 0) + 1; drops.push(id); delete claims[id]; commit(); toast(`Refusé. ${nameOf(t.turn)} ${duo(t.turn) ? 'sont priés de revoir leur' : 'est prié de revoir sa'} copie.`, old); },
+  async claim(id) { const t = task(id); await ACT.say(t, { due: t.due, at: today(), by: mine() }) && toast("Noté. Quelqu'un va venir vérifier."); },
   plead(id) { open(`<h2>On vous écoute.</h2><div class="excs">${EXCUSES.map((e, i) => `<button data-a="pleaded" data-id="${i}" data-t="${id}">${esc(e)}</button>`).join('')}</div>`); },
-  async pleaded(i, b) { const t = task(b.dataset.t); close(); await ACT.say(t, { due: t.due, at: today(), ex: EXCUSES[i] }) && toast('Excuse transmise. Sans garantie.'); },
+  async pleaded(i, b) { const t = task(b.dataset.t); close(); await ACT.say(t, { due: t.due, at: today(), by: mine(), ex: EXCUSES[i] }) && toast('Excuse transmise. Sans garantie.'); },
   unclaim(id) { ACT.say(task(id), null); },
   async say(t, v) { try { await window.NET.claim(H.cur, t.id, v); return true; } catch (e) { toast("Pas de connexion : rien n'a été envoyé."); } },
   share1() {
@@ -550,12 +589,13 @@ const ACT = {
   async killed() { try { await window.NET.remove(H.cur); } catch (e) { return toast("Pas de connexion : rien n'a été supprimé."); } },
   excuse(i, b) { markMiss(task(b.dataset.t), EXCUSES[i]); },
   open(id) {
-    if (!can()) { const t = task(id); return open(`<h2>${esc(t.name)}</h2><p>${esc(nameOf(t.turn))}, ${esc(when(t))}</p><p class="mute">${esc(freq(t))}.</p>${job(t, person(t.turn)).replace(/<button class="tx".*?<\/button>/s, '').replace('class="job', 'class="acts two') }`); }
-    const t = task(id), o = S.people.filter(p => p.id !== t.turn), nx = t.every ? advance(t, t.due, t.turn) : null, sw = t.every ? after(t, t.turn, t.due < today() ? today() : t.due) : null;
+    if (!can()) { const t = task(id); return open(`<h2>${esc(t.name)}</h2><p>${esc(nameOf(t.turn))}, ${esc(when(t))}</p><p class="mute">${esc(freq(t))}.</p>${job(t, person(isIn(t.turn, mine()) ? mine() : crew(t.turn)[0])).replace(/<button class="tx".*?<\/button>/s, '').replace('class="job', 'class="acts two') }`); }
+    const t = task(id), o = S.people.filter(p => !isIn(t.turn, p.id)), nx = t.every ? advance(t, t.due, t.turn) : null, sw = t.every ? after(t, t.turn, t.due < today() ? today() : t.due) : null;
     open(`<h2>${esc(t.name)}</h2><p>${esc(nameOf(t.turn))}, ${esc(when(t))}</p><p class="mute">${esc(freq(t))}.${nx ? ` Ensuite : ${esc(nameOf(nx[1]))}, ${esc(on(nx[0]))}.` : ''}</p>
       <div class="acts"><button class="go full" data-a="remind" data-id="${id}">Laisser l'appli faire le rappel</button><button class="alt full" data-a="done" data-id="${id}">Fait</button><button class="alt full" data-a="miss" data-id="${id}">Pas fait</button>
       ${sw && sw !== t.turn ? `<button class="alt full" data-a="skip" data-id="${id}">Échanger avec ${esc(nameOf(sw))}</button>` : ''}<button class="alt full" data-a="edit" data-id="${id}">Modifier</button></div>
-      ${o.length ? `<p class="lab">Quelqu'un l'a fait à sa place ?</p><div class="chips">${o.map(p => `<button data-a="by" data-id="${p.id}" data-t="${id}">${esc(p.name)}</button>`).join('')}</div>` : ''}`);
+      ${duo(t.turn) ? `<p class="lab">Un seul a travaillé ?</p><div class="chips">${crew(t.turn).map(x => `<button data-a="by" data-id="${x}" data-t="${id}">Seulement ${esc(nameOf(x))}</button>`).join('')}</div>` : ''}
+      ${o.length ? `<p class="lab">Quelqu'un l'a fait à ${duo(t.turn) ? 'leur' : 'sa'} place ?</p><div class="chips">${o.map(p => `<button data-a="by" data-id="${p.id}" data-t="${id}">${esc(p.name)}</button>`).join('')}</div>` : ''}`);
   },
   skip(id) {
     const t = task(id), old = copy(S), a = t.turn, b = after(t, a, t.due < today() ? today() : t.due), i = t.who.indexOf(a), j = t.who.indexOf(b);
@@ -586,8 +626,13 @@ const ACT = {
   drawn(id) { const n = $('dn').value.trim() || 'Corvée tirée au sort'; S.tasks.push({ id: rid(), name: n, every: 0, due: today(), who: [id], turn: id }); close(); tab = 'todo'; commit(); toast(`${nameOf(id)} : ${low(n)}. C'est écrit.`); },
   edit(id) { if (!S.people.length) return toast("Ajoutez d'abord une personne."); editSheet(task(id)); },
   once(d) { editSheet(null, { every: 0, due: d || today() }); },
-  weekday(i) { let d = today(); while (dow(d) !== +i) d = plus(d, 1); $('td').value = d; $('dyw').querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x.dataset.id === i)); bellHint(); },
-  toggle(id, b) { b.setAttribute('aria-pressed', b.getAttribute('aria-pressed') !== 'true'); },
+  tmode(v) { F.eq = v ? (F.eq || [duo(F.turn) ? crew(F.turn) : [], []]) : null; if (!v && !F.ind.length) F.ind = S.people.map(p => p.id); keepY(turns); },
+  part(id) { F.ind = F.ind.includes(id) ? F.ind.filter(x => x !== id) : [...F.ind, id]; keepY(turns); },
+  tin(id, b) { const i = +b.dataset.i, l = F.eq[i]; F.eq[i] = l.includes(id) ? l.filter(x => x !== id) : [...l, id]; keepY(turns); },
+  tadd() { F.eq.push([]); keepY(turns); },
+  tdel(i) { F.eq.splice(+i, 1); keepY(turns); },
+  weekday(i) { let d = today(); while (dow(d) !== +i) d = plus(d, 1); $('td').value = d; $('dyw').querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x.dataset.id === i)); bellHint(); preview(); },
+  toggle(id, b) { b.setAttribute('aria-pressed', b.getAttribute('aria-pressed') !== 'true'); if (b.dataset.same) F.same = [...D.querySelectorAll('[data-same][aria-pressed=true]')].map(x => x.dataset.same); if (b.dataset.wd) preview(); },
   del(id) { const old = copy(S), t = task(id); S.tasks = S.tasks.filter(x => x !== t); close(); commit(); toast(`« ${t.name} » supprimé.`, old); },
   pers(id) { ed = copy(person(id)); if (ed.rot && !ed.rot.iso) { const m = monday(today()); ed.rot = { from: m, on: Array.from({ length: 14 }, (_, i) => ed.rot.on[slot(ed, plus(m, i))]) }; } close(); persSheet(); },
   newdeal() { redo(p => { p.reward = REWARDS[0]; p.jokers ??= 1; }); },
@@ -617,7 +662,7 @@ const ACT = {
   pick(id) { const k = S.pick.indexOf(id); k < 0 ? S.pick.push(id) : S.pick.splice(k, 1); stay(commit); },
   start() {
     if (!S.people.length) return toast('Ajoutez au moins un prénom. Les tâches ne vont pas se choisir quelqu\'un.');
-    if (!S.pick.length) return toast('Choisissez au moins une tâche.');
+    if (!S.pick.length && !S.keep?.length) return toast('Choisissez au moins une tâche.');
     start(S.pick); tab = 'todo'; commit(); scrollTo(0, 0);
   },
   demo() {
@@ -630,10 +675,30 @@ const ACT = {
     S.tasks.push({ id: rid(), name: 'Changer le pneu du scooter', every: 0, due: plus(today(), 11), who: [hu.id], turn: hu.id }, { id: rid(), name: 'Entretien de la chaudière', every: 1012, dom: +plus(today(), 40).slice(8), due: plus(today(), 40), who: [so.id, ma.id], turn: ma.id });
     [[hu, 'Sortir les poubelles', 'miss', 22, 0], [hu, C, 'miss', 19, 0], [ine, V, 'ok', 18], [so, 'Faire les courses', 'ok', 17], [hu, V, 'late', 16], [ma, T, 'ok', 15], [ine, C, 'miss', 14, 3], [hu, "Passer l'aspirateur", 'miss', 13, 4], [so, 'Nettoyer la salle de bain', 'ok', 12], [hu, T, 'ok', 11], [ma, V, 'late', 10], [ine, T, 'ok', 9], [hu, C, 'miss', 9, 0], [so, V, 'ok', 8]]
       .forEach(([p, name, st, n, e]) => S.log.push({ name, by: p.id, at: plus(today(), -n), due: plus(today(), -n), st, ex: EXCUSES[e] }));
-    tab = 'todo'; commit(); scrollTo(0, 0); toast('Une famille totalement imaginaire. Pour créer la vôtre : Maison, puis « Tout effacer ».');
+    tab = 'todo'; commit(); scrollTo(0, 0); toast('Une famille totalement imaginaire. Pour créer la vôtre : Maison, puis « Effacer et recommencer ».');
   },
-  reset() { open(`<h2>Tout effacer ?</h2><p>Les personnes, les tâches et les faits seront supprimés de cet appareil. Même les excuses.</p><div class="acts"><button class="go full" data-a="wipe">Oui, tout effacer</button><button class="alt full" data-a="close">Tout garder</button></div>`); },
-  wipe() { S = blank(); tab = 'todo'; close(); commit(); scrollTo(0, 0); },
+  reset() {
+    const b = (k, t, d) => `<button class="alt full pick" data-a="wipe" data-id="${k}"><b>${t}</b><small>${d}</small></button>`;
+    open(`<h2>Effacer quoi ?</h2><div class="acts">${S.tasks.length ? b('tasks', 'Seulement les tâches', 'On garde les personnes, les absences, les deals et l\'historique.') : ''}${H.cur ? '' : b('people', 'Seulement les personnes', 'On garde les tâches et leurs jours. L\'historique est effacé.') + b('all', 'Tout', 'Les personnes, les tâches et l\'historique. Même les excuses.')}<button class="go full" data-a="close">Ne rien effacer</button></div>${H.cur ? '<p class="mute" style="margin-top:14px">La maison est partagée. Pour retirer une personne, touchez « Régler » à côté de son prénom. Pour tout effacer, utilisez « Supprimer la maison partagée ».</p>' : ''}`);
+  },
+  wipe(k) {
+    const old = copy(S);
+    if (k === 'tasks') { S.tasks = []; close(); commit(); ACT.presets(); toast('Les tâches sont effacées.', old); return; }
+    if (k === 'people') {
+      const seen = {}; S.keep = S.tasks.filter(t => t.every && !seen[t.name] && (seen[t.name] = 1)).map(({ id, who, turn, rem, no, ...t }) => t);
+      Object.assign(S, { people: [], tasks: [], log: [], ready: false });
+    } else S = blank();
+    tab = 'todo'; close(); commit(); scrollTo(0, 0); toast(k === 'people' ? 'Les personnes sont effacées, vos tâches sont gardées.' : 'Tout est effacé.', old);
+  },
+  /* Ajouter des tâches depuis la liste toute prête */
+  presets() {
+    const l = PRESETS.filter(p => !S.tasks.some(t => t.name === p[0]));
+    open(`<h2>Choisir des tâches</h2><div class="chips" style="margin-top:12px">${l.map(p => `<button data-a="toggle" data-pre="${esc(p[0])}" aria-pressed="false">${esc(p[0])}</button>`).join('')}</div><div class="acts"><button class="go full" data-a="preset2">Ajouter</button><button class="alt full" data-a="edit" data-id="">Créer la mienne</button></div>`);
+  },
+  preset2() {
+    const l = [...D.querySelectorAll('[data-pre][aria-pressed=true]')].map(b => b.dataset.pre); if (!l.length) return close();
+    const old = S.tasks; start(l); S.tasks = [...old, ...S.tasks]; close(); commit(); toast(`${pl(l.length, 'tâche ajoutée', 'tâches ajoutées')}. Touchez « Modifier » pour choisir les jours et les tours.`); tab = 'home'; draw();
+  },
   undo() { if (undo && can()) { S = undo; undo = null; $('toast').hidden = true; commit(); } },
   close
 };
@@ -650,17 +715,20 @@ document.addEventListener('submit', e => {
   }
   if (f.dataset.f === 'task') {
     const every = +$('te').value, turn = $('tw').value, name = $('tn').value.trim(), dom = +$('td').value.slice(8), hour = +$('th').value || 0; let due = $('td').value;
-    const wd = [...f.querySelectorAll('[data-wd][aria-pressed=true]')].map(b => +b.dataset.wd), on = every ? [...f.querySelectorAll('[data-a=toggle][data-id][aria-pressed=true]')].map(b => b.dataset.id) : [turn];
+    const wd = [...f.querySelectorAll('[data-wd][aria-pressed=true]')].map(b => +b.dataset.wd), on = every ? units() : [turn];
     if (!name) return err('Donnez un nom à la tâche.');
     if (every === 100 && !wd.length) return err('Choisissez au moins un jour.');
     if (!on.length) return err('Choisissez au moins une personne.');
+    if (every && F.eq?.some(l => !l.length)) return err('Un tour est vide : choisissez qui le fait, ou retirez-le.');
+    if (new Set(on).size < on.length) return err('Deux tours sont identiques : gardez-en un seul.');
     if (!on.includes(turn)) return err('Le prochain tour doit revenir à une personne qui participe.');
     if (every === 100) while (!wd.includes(dow(due))) due = plus(due, 1);
-    const old = task(f.dataset.id), keep = old ? old.who.filter(x => on.includes(x)) : [], v = { name, every, wd, dom, hour, ...($('tb') ? { bh: +$('tb').value || 0, bd: every === 1 ? 0 : +$('tbd').value, nag: every !== 1 && $('tnag').checked } : {}), due, turn, who: [...keep, ...on.filter(x => !keep.includes(x))] };
+    const old = task(f.dataset.id), keep = old ? old.who.filter(x => on.includes(x)) : [], v = { name, every, wd, dom, hour, ...($('tb') ? { bh: +$('tb').value || 0, bd: every === 1 ? 0 : +$('tbd').value, nag: every !== 1 && $('tnag').checked } : {}), due, turn, who: F.eq ? on : [...keep, ...on.filter(x => !keep.includes(x))] };
+    if (every && F.eq) (F.same || []).forEach(id => { const o = task(id); if (o) { const { name: _, ...z } = copy(v); Object.assign(o, z); } });
     old ? Object.assign(old, v) : S.tasks.push({ id: rid(), ...v }); close(); stay(commit);
   }
 });
-document.addEventListener('change', e => { if (e.target.id === 'te') kind(); if (e.target.id === 'td' && e.target.value) $('dyw').querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', +x.dataset.id === dow(e.target.value))); if (/^(td|th|tbd?)$/.test(e.target.id)) bellHint(); if (e.target.id === 'hname') { S.name = e.target.value.trim(); save(); drawTop(); } });
+document.addEventListener('change', e => { if (e.target.id === 'te') kind(); if (e.target.id === 'td' && e.target.value) $('dyw').querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', +x.dataset.id === dow(e.target.value))); if (/^(td|th|tbd?)$/.test(e.target.id)) bellHint(); if (e.target.id === 'tw' && F) F.turn = e.target.value; if (/^(td|tw)$/.test(e.target.id) && F) preview(); if (e.target.id === 'hname') { S.name = e.target.value.trim(); save(); drawTop(); } });
 let shown = today();
 document.addEventListener('visibilitychange', () => { if (!document.hidden && shown !== today() && !D.open) { shown = today(); draw(); } });
 draw(); connect();

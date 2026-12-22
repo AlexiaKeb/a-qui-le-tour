@@ -9,7 +9,7 @@ const lib = new Function(`
   ${cut('const str = (x, n)', 'function adopt(')}
   ${cut('/* Présence', '/* Le deal')}
   ${cut('const KIND = [[', 'const pic = ')}
-  return { load(d) { S = tidy(d); claims = S.claims; S.tasks.forEach(settle); return S; }, claimOf, bellFor, person, here, gap, when, low, today, kindOf, SAYS };
+  return { load(d) { S = tidy(d); claims = S.claims; S.tasks.forEach(settle); return S; }, claimOf, bellFor, isIn, nameOf, person, here, gap, when, low, today, kindOf, SAYS };
 `)();
 const pick = (l, k) => l[[...k].reduce((a, c) => a + c.charCodeAt(0), 0) % l.length];
 const pl = (n, a, b) => n > 1 ? `${n} ${b}` : `1 ${a}`;
@@ -20,20 +20,20 @@ export function messages(home, uid, mgr, sent, hour) {
   const S = lib.load(home), me = S.members[uid], day = lib.today(), out = [];
   const add = (keys, title, body, tag) => { const k = keys.filter(x => !sent[x]); if (k.length) out.push({ keys: k, title, body, tag }); };
   // Le rappel : une fois par passage de la tâche, au jour et à l'heure choisis dans l'appli
-  const fresh = me ? S.tasks.map(t => ({ t, b: lib.bellFor(t) })).filter(({ t, b }) => t.turn === me && b.day <= day && hour >= b.hour && lib.here(lib.person(me), b.date < day ? day : b.date) && (!lib.claimOf(t) || lib.claimOf(t).ex) && !sent[b.key]) : [];
+  const fresh = me ? S.tasks.map(t => ({ t, b: lib.bellFor(t) })).filter(({ t, b }) => lib.isIn(t.turn, me) && b.day <= day && hour >= b.hour && lib.here(lib.person(me), b.date < day ? day : b.date) && (!lib.claimOf(t) || lib.claimOf(t).ex) && !sent[b.key]) : [];
   if (fresh.length) {
     const { t } = fresh[0], say = pick(lib.SAYS[lib.kindOf(t.name)][lib.gap(t.due) < 0 ? 0 : 1], day + t.id), l = fresh.map(({ t }) => `${t.name}, ${lib.when(t)}`);
     add(fresh.map(x => x.b.key), l.length > 1 ? `${l.length} tâches t'attendent` : l[0], `« ${say} »${l.length > 1 ? '\n' + l.join('\n') : ''}`, 'rappel');
   }
   // Refusé
-  S.tasks.filter(t => t.turn === me && t.no && !lib.claimOf(t)).forEach(t => add([`n:${t.id}:${t.due}:${t.no}`], 'Refusé. À refaire.', `${t.name} : l'inspection n'est pas passée.`, `n${t.id}`));
+  S.tasks.filter(t => lib.isIn(t.turn, me) && t.no && !lib.claimOf(t)).forEach(t => add([`n:${t.id}:${t.due}:${t.no}`], 'Refusé. À refaire.', `${t.name} : l'inspection n'est pas passée.`, `n${t.id}`));
   if (mgr && !S.open) {
-    const c = S.tasks.filter(t => lib.claimOf(t) && t.turn !== me), key = t => `c:${t.id}:${t.due}:${lib.claimOf(t).ex ? 'x' : 'o'}:${t.no || 0}`, n = c.filter(t => !sent[key(t)]);
-    if (n.length) add(n.map(key), n.length > 1 ? `${n.length} réponses à regarder` : lib.claimOf(n[0]).ex ? 'Une excuse est arrivée' : 'À valider', n.map(t => { const x = lib.claimOf(t); return x.ex ? `${lib.person(t.turn).name} : « ${x.ex} » (${lib.low(t.name)})` : `${lib.person(t.turn).name} dit que c'est fait : ${lib.low(t.name)}.`; }).join('\n'), 'valider');
+    const c = S.tasks.filter(t => lib.claimOf(t) && !lib.isIn(t.turn, me)), key = t => `c:${t.id}:${t.due}:${lib.claimOf(t).ex ? 'x' : 'o'}:${t.no || 0}`, n = c.filter(t => !sent[key(t)]);
+    if (n.length) add(n.map(key), n.length > 1 ? `${n.length} réponses à regarder` : lib.claimOf(n[0]).ex ? 'Une excuse est arrivée' : 'À valider', n.map(t => { const x = lib.claimOf(t); const w = lib.nameOf(x.by || t.turn); return x.ex ? `${w} : « ${x.ex} » (${lib.low(t.name)})` : `${w} dit que c'est fait : ${lib.low(t.name)}.`; }).join('\n'), 'valider');
   }
   if (mgr && hour >= 20) {
-    const r = S.tasks.filter(t => t.turn !== me && lib.gap(t.due) <= 0 && !lib.claimOf(t));
-    if (r.length) add([`b:${day}`], `Le point du soir : ${pl(r.length, 'tâche pas faite', 'tâches pas faites')}`, r.slice(0, 6).map(t => `${lib.person(t.turn).name} : ${lib.low(t.name)}`).join('\n') + '\nPas la peine de crier, c\'est noté.', 'bilan');
+    const r = S.tasks.filter(t => !lib.isIn(t.turn, me) && lib.gap(t.due) <= 0 && !lib.claimOf(t));
+    if (r.length) add([`b:${day}`], `Le point du soir : ${pl(r.length, 'tâche pas faite', 'tâches pas faites')}`, r.slice(0, 6).map(t => `${lib.nameOf(t.turn)} : ${lib.low(t.name)}`).join('\n') + '\nPas la peine de crier, c\'est noté.', 'bilan');
   }
   return out;
 }
