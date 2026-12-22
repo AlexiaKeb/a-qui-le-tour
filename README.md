@@ -3,7 +3,7 @@
 Application web pour partager les tâches de la maison. Sans inscription.
 
 - Une bande par personne : ce qu'elle a à faire, fait ou pas fait.
-- Le deal, au choix pour chacun : une récompense et des jokers par semaine. Un oubli ou un retard coûte un joker.
+- La récompense, au choix pour chacun : une et des jokers par semaine. Un oubli ou un retard coûte un joker.
 - Rappels neutres à envoyer par WhatsApp, tirage au sort, palmarès des excuses.
 - Garde alternée : jours de présence sur 2 semaines, semaines paires et impaires, vacances.
 - Tâches régulières (jours, semaines, mois, année) ou uniques. Calendrier 7 jours, mois, année.

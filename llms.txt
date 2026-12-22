@@ -7,7 +7,7 @@
 - **Tours automatiques** : chaque tâche passe à la personne suivante une fois faite.
 - **Garde alternée** : jours de présence sur deux semaines, semaines paires et impaires, vacances. Les absents ne reçoivent pas de tour.
 - **Tâches régulières ou uniques**, calendrier sur 7 jours, au mois et sur 12 mois.
-- **Deal facultatif** : une récompense par semaine et des jokers.
+- **Récompense facultative** chaque semaine, avec un nombre de ratés permis (jokers).
 - **Rappels et planning** à envoyer par WhatsApp, tirage au sort, bilan sur 30 jours, palmarès des excuses.
 - **Partage facultatif** : un lien, chacun choisit son prénom et dit « C'est fait », une personne qui gère valide. Sans partage, les données restent sur l'appareil.
 

@@ -15,7 +15,7 @@ const DAYS = ['lun', 'mar', 'mer', 'jeu', 'ven', 'sam', 'dim'], LONG = ['lundi',
 /* Tâches proposées : nom, fréquence, 1 = chacun fait la sienne */
 const PRESETS = [['Sortir les poubelles', 7], ['Vider le lave-vaisselle', 1], ['Débarrasser la table', 1], ['Ranger sa chambre', 7, 1], ['Descendre son linge sale', 3, 1], ["Passer l'aspirateur", 7], ['Nettoyer la salle de bain', 7], ['Nettoyer les toilettes', 7], ['Faire les courses', 7], ['Préparer le dîner', 7], ['Étendre le linge', 3], ['Sortir le chien', 1], ['Changer la litière', 2], ['Changer ses draps', 14, 1], ['Tondre la pelouse', 14]];
 const EXCUSES = ["J'allais le faire", "C'était pas mon tour", "J'avais pas vu", "J'ai trop de travail", 'Je finis ma partie', "J'étais fatigué", 'Aucune, silence total'];
-const REWARDS = ['Zéro remarque pendant une semaine', 'La sortie du samedi', "L'argent de poche", 'La voiture le week-end', 'Inviter des amis', 'Le choix du film et du repas'];
+const REWARDS = ['La voiture samedi', 'La sortie du samedi', "L'argent de poche", 'Inviter des amis', 'Choisir le repas', 'Une semaine sans remarque'];
 
 /* Dates locales au format AAAA-MM-JJ */
 const pad = n => String(n).padStart(2, '0');
@@ -171,7 +171,7 @@ function deal(p) {
 }
 function dealText(p) {
   const k = deal(p); if (!k) return '';
-  return `${p.reward} : ` + (k.lost ? 'perdu cette semaine. On remet tout à zéro lundi.' : k.left ? `encore en jeu. Reste ${pl(k.left, 'joker')}.` : 'encore en jeu, mais plus aucun joker.');
+  return `Récompense : ${low(p.reward)}. ` + (k.lost ? 'Perdue cette semaine, on recommence lundi.' : k.left ? `Encore possible, reste ${pl(k.left, 'joker')}.` : 'Encore possible, mais plus le droit à un raté.');
 }
 function addPerson(name) {
   const used = S.people.map(p => p.c); let c = COLORS.findIndex((_, i) => !used.includes(i)); if (c < 0) c = S.people.length;
@@ -210,7 +210,7 @@ function remindText(t) {
 const mates = (u, id) => duo(u) ? ` avec ${nameOf(crew(u).filter(x => x !== id).join('+'))}` : '';
 function weekOf(p) {
   const l = S.tasks.flatMap(t => plan(t, 7).filter(o => isIn(o[1], p.id)).map(o => [o[0], t, o[1]])).sort((a, b) => a[0] < b[0] ? -1 : 1), k = dealText(p);
-  return `${p.name}, ta semaine :\n` + (l.length ? l.map(([d, t, u]) => `- ${cap(fmt(d, { weekday: 'long', day: 'numeric' }))} : ${low(t.name)}${mates(u, p.id)}${t.hour ? ` (avant ${t.hour} h)` : ''}`).join('\n') : '- Rien. Profite.') + (k ? `\n\nLe deal. ${k}` : '');
+  return `${p.name}, ta semaine :\n` + (l.length ? l.map(([d, t, u]) => `- ${cap(fmt(d, { weekday: 'long', day: 'numeric' }))} : ${low(t.name)}${mates(u, p.id)}${t.hour ? ` (avant ${t.hour} h)` : ''}`).join('\n') : '- Rien. Profite.') + (k ? `\n\n${k}` : '');
 }
 function allWeek() {
   const m = occ(7); let s = `À qui le tour ? ${S.name}\n`;
@@ -326,7 +326,7 @@ const VIEWS = {
   },
   home() {
     if (!can()) return `<h2>Vous êtes ${esc(person(mine())?.name || 'en visite')}</h2><p>Quand une tâche est faite, touchez « C'est fait ». Quelqu'un qui gère la maison valide.</p><div class="acts"><button class="alt full" data-a="whoami">Changer de prénom</button>${bellBtn()}<button class="alt full" data-a="rules">La règle des jokers</button></div>${homes()}${LINKS}`;
-    return `<h2>Les habitants</h2><p class="mute">Le deal, la garde alternée et les vacances se règlent ici.</p>${people()}<button class="lk" data-a="rules">La règle des jokers</button>
+    return `<h2>Les habitants</h2><p class="mute">La récompense, la garde alternée et les vacances se règlent avec « Régler ».</p>${people()}<button class="lk" data-a="rules">La règle des jokers</button>
       <h2>Les tâches</h2>${S.tasks.map(t => `<div class="row"><span class="n">${esc(t.name)}<small>${esc(freq(t))}${t.who.length === 1 ? `, ${esc(nameOf(t.who[0]))}` : ''}</small></span><button class="alt" data-a="edit" data-id="${t.id}" aria-label="Modifier ${esc(t.name)}">Modifier</button></div>`).join('')}
       <div class="acts"><button class="alt full" data-a="edit" data-id="">Ajouter une tâche</button><button class="alt full" data-a="presets">Choisir dans la liste</button></div>
       <h2>Le nom de la maison</h2><input id="hname" maxlength="40" value="${esc(S.name)}" aria-label="Nom de la maison" placeholder="Chez nous, l'hôtel gratuit…">
@@ -412,7 +412,7 @@ function year() {
 
 /* Les habitants */
 function people() {
-  return S.people.map(p => `<div class="row">${chip(p.id)}<span class="n">${esc(p.name)}<small>${presence(p)}${p.reward ? ', un deal en cours' : ''}</small></span><button class="alt" data-a="pers" data-id="${p.id}" aria-label="Régler ${esc(p.name)}">Régler</button></div>`).join('')
+  return S.people.map(p => `<div class="row">${chip(p.id)}<span class="n">${esc(p.name)}<small>${presence(p)}${p.reward ? `, récompense : ${esc(low(p.reward))}` : ''}</small></span><button class="alt" data-a="pers" data-id="${p.id}" aria-label="Régler ${esc(p.name)}">Régler</button></div>`).join('')
     + `<form data-f="person" class="add"><input id="pname" maxlength="20" autocomplete="off" placeholder="${S.people.length ? 'Un autre prénom' : 'Votre prénom'}" aria-label="Prénom"><button class="alt">Ajouter</button></form>`;
 }
 let ed = null;
@@ -423,12 +423,21 @@ function rhythm(p) {
   const l = p.rot.on.map(x => x ? 1 : 0), a = l.join(''), b = [...l.slice(7), ...l.slice(0, 7)].join('');
   return ['w1', 'we'].find(k => [a, b].includes(PRE[k]().join(''))) || 'own';
 }
+/* Le contrat en une phrase, sous les yeux pendant qu'on le remplit */
+function sumUp(p) {
+  const n = p.jokers ?? 1, w = p.reward ? `« ${p.reward} »` : 'la récompense';
+  return (n ? `${p.name} peut rater ${pl(n, 'tâche')} dans la semaine. À la ${n + 1}e tâche ratée` : `${p.name} doit tout faire. À la première tâche ratée`) + `, ${w}, c'est perdu pour cette semaine. Lundi, on recommence à zéro.`;
+}
 function persSheet() {
   const p = ed, mon = monday(today()), r = p.rot, k = rhythm(p), y = D.open ? D.scrollTop : 0;
   const lab = i => r.iso ? `Semaines ${i ? 'impaires' : 'paires'}` : i ? 'Semaine prochaine' : 'Cette semaine';
   const range = i => r.iso ? (isoWeek(mon) % 2 === i ? 'en ce moment' : '') : `du ${fmt(plus(mon, i * 7), { day: 'numeric' })} au ${fmt(plus(mon, i * 7 + 6), { day: 'numeric', month: 'short' })}`;
   open(`<h2>${esc(p.name)}</h2><form data-f="pers"><label for="en">Prénom</label><input id="en" maxlength="20" required value="${esc(p.name)}">
-    ${p.reward != null ? `<div class="deal"><h3>Le deal</h3><label for="rw">Si la semaine est tenue, à la clé</label><input id="rw" required maxlength="50" list="rws" value="${esc(p.reward)}" placeholder="La sortie du samedi"><datalist id="rws">${REWARDS.map(x => `<option value="${esc(x)}">`).join('')}</datalist><label for="jn">Jokers par semaine</label><select id="jn">${[0, 1, 2, 3].map(n => `<option value="${n}" ${n === (p.jokers ?? 1) ? 'selected' : ''}>${n || 'Aucun'}</option>`).join('')}</select><p>Un oubli ou un retard coûte un joker. Sans joker, l'oubli suivant fait perdre la semaine. On repart à zéro le lundi. Décidez-le ensemble avant : c'est ce qui évite la dispute après.</p><p>La règle complète est dans Maison, et sur les cartes J.</p><button type="button" class="nodeal" data-a="nodeal">Retirer le deal</button></div>` : `<div class="deal"><h3>Un deal ?</h3><p>Une semaine tenue, quelque chose à la clé. Ça marche à tout âge, et ce n'est pas obligatoire.</p><button type="button" class="nodeal" data-a="newdeal">Proposer un deal</button></div>`}
+    ${p.reward != null ? `<div class="deal"><h3>La récompense</h3><label for="rw">Si ${esc(p.name)} fait ses tâches cette semaine, il ou elle a :</label><input id="rw" maxlength="50" autocomplete="off" value="${esc(p.reward)}" placeholder="Par exemple : la voiture samedi">
+      <div class="chips ideas">${REWARDS.map((x, i) => `<button type="button" data-a="idea" data-id="${i}">${esc(x)}</button>`).join('')}</div>
+      <label for="jn">Combien de tâches peut-il ou elle rater ?</label><select id="jn">${['Aucune', '1 tâche (1 joker)', '2 tâches (2 jokers)', '3 tâches (3 jokers)'].map((x, n) => `<option value="${n}" ${n === (p.jokers ?? 1) ? 'selected' : ''}>${x}</option>`).join('')}</select>
+      <p class="sum" id="rsum" aria-live="polite">${esc(sumUp(p))}</p><button type="button" class="nodeal" data-a="nodeal">Enlever la récompense</button></div>`
+    : `<div class="deal"><h3>Une récompense ?</h3><p>Si ${esc(p.name)} fait ses tâches dans la semaine, il ou elle a quelque chose. Par exemple : la voiture samedi. C'est facultatif.</p><button type="button" class="nodeal" data-a="newdeal">Ajouter une récompense</button></div>`}
     <p class="lab">Quand est-il ou elle à la maison ?</p><div class="chips">${[['on', 'Toujours'], ['w1', '1 semaine sur 2'], ['we', '1 week-end sur 2'], ...(k === 'own' ? [['own', 'Jours au choix']] : []), ['off', 'Absent pour le moment']].map(([i, n]) => `<button type="button" data-a="pre" data-id="${i}" aria-pressed="${k === i}">${n}</button>`).join('')}</div>
     ${r && !p.away ? `<p class="mute">Touchez les jours pour les changer. Le rythme se répète toutes les 2 semaines.</p>${[0, 1].map(w => `<div class="fort"><b>${lab(w)} <small>${range(w)}</small></b><div>${DAYS.map((n, j) => `<button type="button" data-a="slot" data-id="${w * 7 + j}" aria-pressed="${!!r.on[w * 7 + j]}">${n}</button>`).join('')}</div></div>`).join('')}
       <div class="chips" style="margin-top:12px"><button type="button" data-a="flip">Inverser les 2 semaines</button><button type="button" data-a="par" aria-pressed="${!!r.iso}">Semaines paires et impaires</button></div>
@@ -444,7 +453,7 @@ const redo = f => { grab(); f(ed); persSheet(); };
 const LINKS = `<p class="links"><a href="presentation/">À propos</a> · <a href="mentions-legales/">Mentions légales</a> · <a href="confidentialite/">Confidentialité</a> · <a href="cgu/">CGU</a> · <a href="mailto:contact@chacunsapart-app.fr?subject=%C3%80%20QUI%20LE%20TOUR%20-%20Demande%20d%E2%80%99informations">Contact</a></p>`;
 function setup() {
   const pick = S.pick || (S.pick = []);
-  return `<h2>Qui participe ?</h2><p class="mute">Mettez-vous dans la liste, ou pas : l'appli marche dans les deux cas. Garde alternée et deal se règlent ensuite.</p>${people()}
+  return `<h2>Qui participe ?</h2><p class="mute">Mettez-vous dans la liste, ou pas : l'appli marche dans les deux cas. Garde alternée et récompense se règlent ensuite.</p>${people()}
     ${S.keep?.length ? `<h2>Vos tâches sont gardées</h2><p>${esc(S.keep.map(t => t.name).join(', '))}.</p><h2>En ajouter d'autres ?</h2>` : '<h2>Ce qui ne se fait pas tout seul</h2>'}<div class="chips">${PRESETS.filter(p => !S.keep?.some(t => t.name === p[0])).map(p => `<button data-a="pick" data-id="${esc(p[0])}" aria-pressed="${pick.includes(p[0])}">${esc(p[0])}</button>`).join('')}</div>
     <div class="acts"><button class="go full" data-a="start">C'est écrit, on y va</button><button class="full" data-a="demo">Voir un exemple</button>${window.NET ? '<button class="full" data-a="paste">Rejoindre une maison avec un lien</button>' : ''}</div>${LINKS}`;
 }
@@ -650,7 +659,8 @@ const ACT = {
   toggle(id, b) { b.setAttribute('aria-pressed', b.getAttribute('aria-pressed') !== 'true'); if (b.dataset.same) F.same = [...D.querySelectorAll('[data-same][aria-pressed=true]')].map(x => x.dataset.same); if (b.dataset.wd) preview(); },
   del(id) { const old = copy(S), t = task(id); S.tasks = S.tasks.filter(x => x !== t); close(); commit(); toast(`« ${t.name} » supprimé.`, old); },
   pers(id) { ed = copy(person(id)); if (ed.rot && !ed.rot.iso) { const m = monday(today()); ed.rot = { from: m, on: Array.from({ length: 14 }, (_, i) => ed.rot.on[slot(ed, plus(m, i))]) }; } close(); persSheet(); },
-  newdeal() { redo(p => { p.reward = REWARDS[0]; p.jokers ??= 1; }); },
+  newdeal() { redo(p => { p.reward = ''; p.jokers ??= 1; }); },
+  idea(i) { $('rw').value = REWARDS[i]; $('rsum').textContent = sumUp({ name: $('en').value.trim(), reward: REWARDS[i], jokers: +$('jn').value }); },
   nodeal() { redo(p => { delete p.reward; }); },
   pre(id) { if (id === 'own') return; redo(p => { p.away = id === 'off'; if (p.away) return; const on = PRE[id](); if (!on) { delete p.rot; return; } p.rot = p.rot?.iso ? { iso: true, on } : { from: monday(today()), on }; }); },
   slot(i) { redo(p => { p.rot.on[i] = p.rot.on[i] ? 0 : 1; }); },
@@ -695,7 +705,7 @@ const ACT = {
   /* La règle, visible par tout le monde. À garder en accord avec deal(), markDone() et settle(). */
   rules() {
     const l = S.people.filter(p => deal(p)), ul = a => `<ul class="how">${a.map(x => `<li>${x}</li>`).join('')}</ul>`;
-    open(`<h2>La règle des jokers</h2><p>Un joker, c'est le droit à un raté dans la semaine sans perdre ce qui est à la clé. Seuls ceux qui ont un deal en ont.</p>
+    open(`<h2>La règle des jokers</h2><p>Un joker, c'est le droit à un raté dans la semaine sans perdre sa récompense. Seuls ceux qui ont une récompense en jeu ont des jokers.</p>
       ${l.length ? `<p class="lab">En ce moment</p><ul class="how">${l.map(p => `<li><b>${esc(p.name)}</b> : ${pl(deal(p).all, 'joker')} par semaine. ${esc(dealText(p))}</li>`).join('')}</ul>` : ''}
       <p class="lab">Ce qui coûte un joker</p>${ul(['Une tâche marquée « Pas fait », même avec une excellente excuse.', 'Une tâche en retard, dès le lendemain du jour prévu, même si elle est faite ensuite.', "Une tâche faite par quelqu'un d'autre à sa place.", 'Partir de la maison sans avoir fait sa tâche en retard.', "À plusieurs, si ce n'est pas fait : un joker chacun. Si un seul a travaillé, seuls les autres le perdent."])}
       <p class="lab">Ce qui ne coûte rien</p>${ul(["Échanger son tour avant.", "Être absent, si c'est noté dans l'appli.", "Attendre la validation, quand on a dit « C'est fait » à temps.", "Dépasser l'heure limite, si c'est fait le jour même."])}
@@ -703,7 +713,7 @@ const ACT = {
   },
   reset() {
     const b = (k, t, d) => `<button class="alt full pick" data-a="wipe" data-id="${k}"><b>${t}</b><small>${d}</small></button>`;
-    open(`<h2>Effacer quoi ?</h2><div class="acts">${S.tasks.length ? b('tasks', 'Seulement les tâches', 'On garde les personnes, les absences, les deals et l\'historique.') : ''}${H.cur ? '' : b('people', 'Seulement les personnes', 'On garde les tâches et leurs jours. L\'historique est effacé.') + b('all', 'Tout', 'Les personnes, les tâches et l\'historique. Même les excuses.')}<button class="go full" data-a="close">Ne rien effacer</button></div>${H.cur ? '<p class="mute" style="margin-top:14px">La maison est partagée. Pour retirer une personne, touchez « Régler » à côté de son prénom. Pour tout effacer, utilisez « Supprimer la maison partagée ».</p>' : ''}`);
+    open(`<h2>Effacer quoi ?</h2><div class="acts">${S.tasks.length ? b('tasks', 'Seulement les tâches', 'On garde les personnes, les absences, les récompenses et l\'historique.') : ''}${H.cur ? '' : b('people', 'Seulement les personnes', 'On garde les tâches et leurs jours. L\'historique est effacé.') + b('all', 'Tout', 'Les personnes, les tâches et l\'historique. Même les excuses.')}<button class="go full" data-a="close">Ne rien effacer</button></div>${H.cur ? '<p class="mute" style="margin-top:14px">La maison est partagée. Pour retirer une personne, touchez « Régler » à côté de son prénom. Pour tout effacer, utilisez « Supprimer la maison partagée ».</p>' : ''}`);
   },
   wipe(k) {
     const old = copy(S);
@@ -732,7 +742,7 @@ document.addEventListener('submit', e => {
   if (f.dataset.f === 'person') { const v = $('pname').value.trim(); if (!v) return $('pname').focus(); addPerson(v); stay(commit); $('pname').focus({ preventScroll: true }); }
   if (f.dataset.f === 'pers') {
     grab(); if (!ed.name) return err('Donnez un prénom.');
-    if (ed.reward === '') return err('Indiquez ce qu\'il y a à la clé du deal.');
+    if (ed.reward === '') return err('Écrivez la récompense, ou touchez « Enlever la récompense ».');
     if (ed.rot && !ed.rot.on.some(Boolean)) return err('Cochez au moins un jour de présence.');
     if ($('xf').value || $('xt').value) return err("Touchez « Ajouter ces dates » avant d'enregistrer.");
     S.people[S.people.findIndex(p => p.id === ed.id)] = ed; close(); stay(commit);
@@ -752,6 +762,7 @@ document.addEventListener('submit', e => {
     old ? Object.assign(old, v) : S.tasks.push({ id: rid(), ...v }); close(); stay(commit);
   }
 });
+document.addEventListener('input', e => { if (/^(rw|jn|en)$/.test(e.target.id) && $('rsum')) $('rsum').textContent = sumUp({ name: $('en').value.trim(), reward: $('rw').value.trim(), jokers: +$('jn').value }); });
 document.addEventListener('change', e => { if (e.target.id === 'te') kind(); if (e.target.id === 'td' && e.target.value) $('dyw').querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', +x.dataset.id === dow(e.target.value))); if (/^(td|th|tbd?)$/.test(e.target.id)) bellHint(); if (e.target.id === 'tw' && F) F.turn = e.target.value; if (/^(td|tw)$/.test(e.target.id) && F) preview(); if (e.target.id === 'hname') { S.name = e.target.value.trim(); save(); drawTop(); } });
 let shown = today();
 document.addEventListener('visibilitychange', () => { if (!document.hidden && shown !== today() && !D.open) { shown = today(); draw(); } });
