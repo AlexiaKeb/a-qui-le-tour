@@ -1,10 +1,12 @@
 # À qui le tour ?
 
-Application web pour répartir les tâches de la maison entre famille ou colocataires. Sans inscription.
+Application web pour partager les tâches de la maison, surtout avec des ados. Sans inscription.
 
-- Une maison illustrée : la fenêtre s'allume quand c'est votre tour ; « C'est fait » passe à la personne suivante.
-- Calendrier sur 7 jours ou par mois, à envoyer par WhatsApp.
-- Podium des 30 derniers jours, échange de tour, personnes absentes.
+- Une bande par personne : ce qu'elle a à faire, fait ou pas fait.
+- Le deal : une récompense et des jokers par semaine. Un oubli ou un retard coûte un joker.
+- Rappels neutres à envoyer par WhatsApp, tirage au sort, palmarès des excuses.
+- Garde alternée : jours de présence sur 2 semaines, semaines paires et impaires, vacances.
+- Tâches régulières (jours, semaines, mois, année) ou uniques. Calendrier 7 jours, mois, année.
 - Les données restent sur l'appareil (localStorage).
 
 Hébergement : GitHub Pages (Settings → Pages → branche `main`, dossier `/`).
