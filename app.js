@@ -428,13 +428,17 @@ function sumUp(p) {
   const n = p.jokers ?? 1, w = p.reward ? esc(low(p.reward)) : 'sa récompense', a = n > 1 ? `Jusqu'à ${n} tâches oubliées` : n ? 'Tout est fait, ou 1 seule tâche oubliée' : 'Toutes ses tâches sont faites';
   return `<span class="win1"><small>${a}</small>Gagné : ${w}</span><span class="lost1"><small>${n + 1} tâche${n ? 's oubliées' : ' oubliée'} ou plus</small>Perdu : pas de récompense cette semaine</span><small>Chaque lundi, on recommence à zéro.</small>`;
 }
+function showSum() {
+  const w = $('rw').value.trim(); $('rsum').innerHTML = sumUp({ name: $('en').value.trim(), reward: w, jokers: +$('jn').value });
+  D.querySelectorAll('[data-a=idea]').forEach(b => b.setAttribute('aria-pressed', REWARDS[b.dataset.id] === w));
+}
 function persSheet() {
   const p = ed, mon = monday(today()), r = p.rot, k = rhythm(p), y = D.open ? D.scrollTop : 0;
   const lab = i => r.iso ? `Semaines ${i ? 'impaires' : 'paires'}` : i ? 'Semaine prochaine' : 'Cette semaine';
   const range = i => r.iso ? (isoWeek(mon) % 2 === i ? 'en ce moment' : '') : `du ${fmt(plus(mon, i * 7), { day: 'numeric' })} au ${fmt(plus(mon, i * 7 + 6), { day: 'numeric', month: 'short' })}`;
   open(`<h2>${esc(p.name)}</h2><form data-f="pers"><label for="en">Prénom</label><input id="en" maxlength="20" required value="${esc(p.name)}">
     ${p.reward != null ? `<div class="deal"><h3>La récompense</h3><label for="rw">Si ${esc(p.name)} fait ses tâches cette semaine, il ou elle a :</label><input id="rw" maxlength="50" autocomplete="off" value="${esc(p.reward)}" placeholder="Par exemple : la voiture samedi">
-      <div class="chips ideas">${REWARDS.map((x, i) => `<button type="button" data-a="idea" data-id="${i}">${esc(x)}</button>`).join('')}</div>
+      <div class="chips ideas">${REWARDS.map((x, i) => `<button type="button" data-a="idea" data-id="${i}" aria-pressed="${x === p.reward}">${esc(x)}</button>`).join('')}</div>
       <label for="jn">Combien d'oublis on pardonne ?</label><select id="jn">${['Aucun oubli', '1 oubli (1 joker)', '2 oublis (2 jokers)', '3 oublis (3 jokers)'].map((x, n) => `<option value="${n}" ${n === (p.jokers ?? 1) ? 'selected' : ''}>${x}</option>`).join('')}</select>
       <div class="sum" id="rsum" aria-live="polite">${sumUp(p)}</div><button type="button" class="nodeal" data-a="nodeal">Enlever la récompense</button></div>`
     : `<div class="deal"><h3>Une récompense ?</h3><p>Si ${esc(p.name)} fait ses tâches dans la semaine, il ou elle a quelque chose. Par exemple : la voiture samedi. C'est facultatif.</p><button type="button" class="nodeal" data-a="newdeal">Ajouter une récompense</button></div>`}
@@ -660,7 +664,7 @@ const ACT = {
   del(id) { const old = copy(S), t = task(id); S.tasks = S.tasks.filter(x => x !== t); close(); commit(); toast(`« ${t.name} » supprimé.`, old); },
   pers(id) { ed = copy(person(id)); if (ed.rot && !ed.rot.iso) { const m = monday(today()); ed.rot = { from: m, on: Array.from({ length: 14 }, (_, i) => ed.rot.on[slot(ed, plus(m, i))]) }; } close(); persSheet(); },
   newdeal() { redo(p => { p.reward = ''; p.jokers ??= 1; }); },
-  idea(i) { $('rw').value = REWARDS[i]; $('rsum').innerHTML = sumUp({ name: $('en').value.trim(), reward: REWARDS[i], jokers: +$('jn').value }); },
+  idea(i) { $('rw').value = REWARDS[i]; showSum(); },
   nodeal() { redo(p => { delete p.reward; }); },
   pre(id) { if (id === 'own') return; redo(p => { p.away = id === 'off'; if (p.away) return; const on = PRE[id](); if (!on) { delete p.rot; return; } p.rot = p.rot?.iso ? { iso: true, on } : { from: monday(today()), on }; }); },
   slot(i) { redo(p => { p.rot.on[i] = p.rot.on[i] ? 0 : 1; }); },
@@ -762,7 +766,7 @@ document.addEventListener('submit', e => {
     old ? Object.assign(old, v) : S.tasks.push({ id: rid(), ...v }); close(); stay(commit);
   }
 });
-document.addEventListener('input', e => { if (/^(rw|jn|en)$/.test(e.target.id) && $('rsum')) $('rsum').innerHTML = sumUp({ name: $('en').value.trim(), reward: $('rw').value.trim(), jokers: +$('jn').value }); });
+document.addEventListener('input', e => { if (/^(rw|jn|en)$/.test(e.target.id) && $('rsum')) showSum(); });
 document.addEventListener('change', e => { if (e.target.id === 'te') kind(); if (e.target.id === 'td' && e.target.value) $('dyw').querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', +x.dataset.id === dow(e.target.value))); if (/^(td|th|tbd?)$/.test(e.target.id)) bellHint(); if (e.target.id === 'tw' && F) F.turn = e.target.value; if (/^(td|tw)$/.test(e.target.id) && F) preview(); if (e.target.id === 'hname') { S.name = e.target.value.trim(); save(); drawTop(); } });
 let shown = today();
 document.addEventListener('visibilitychange', () => { if (!document.hidden && shown !== today() && !D.open) { shown = today(); draw(); } });
