@@ -358,13 +358,16 @@ const bellBtn = () => window.PUSH_ON && H.cur ? `<button class="alt full" data-a
 /* Qui vérifie qu'une tâche est vraiment faite */
 const trust = o => `<div class="trust">${[['', 'Je vérifie', 'La personne dit « C\'est fait ». Vous allez voir, puis vous touchez « Valider » ou « Refuser ». Conseillé en famille.', !o], ['1', 'On se fait confiance', 'La personne coche, et c\'est réglé. Tout le monde peut aussi modifier les tâches et les tours. Plutôt pour un couple ou une coloc.', o]].map(([v, t, d, p]) => `<button data-a="so" data-id="${v}" aria-pressed="${!!p}"><b>${t}</b><small>${d}</small></button>`).join('')}</div>`;
 /* Tâches que chacun fait pour soi : une par personne, montrées sur une seule ligne */
-const alike = t => { const l = t && t.who.length === 1 && !duo(t.who[0]) ? S.tasks.filter(x => x.name === t.name && x.who.length === 1 && !duo(x.who[0]) && !x.every === !t.every) : []; return new Set(l.map(x => x.who[0])).size === l.length && l.length > 1 ? l : []; };
+const alike = t => {
+  const l = t && t.who.length === 1 ? S.tasks.filter(x => x.name === t.name && x.who.length === 1 && !x.every === !t.every) : [], ids = l.flatMap(x => crew(x.who[0]));
+  return l.length > 1 && new Set(ids).size === ids.length && l.filter(x => duo(x.who[0])).length < 2 ? l : [];
+};
 function taskRows() {
   const seen = new Set();
   return S.tasks.map(t => {
     if (seen.has(t.id)) return '';
     const l = alike(t); l.forEach(x => seen.add(x.id));
-    const f = l.length ? `${l.every(x => freq(x) === freq(t)) ? freq(t) : 'Chacun son rythme'}. Chacun de son côté : ${l.map(x => nameOf(x.who[0])).join(', ')}` : freq(t) + (t.who.length === 1 ? `, ${nameOf(t.who[0])}` : '');
+    const f = l.length ? `${l.every(x => freq(x) === freq(t)) ? freq(t) : 'Chacun son rythme'}. Chacun de son côté : ${[...l].sort((a, b) => !!duo(b.who[0]) - !!duo(a.who[0])).map(x => nameOf(x.who[0]) + (duo(x.who[0]) ? ' ensemble' : '')).join(', ')}` : freq(t) + (t.who.length === 1 ? `, ${nameOf(t.who[0])}` : '');
     return `<div class="row"><span class="n">${esc(t.name)}<small>${esc(f)}</small></span><button class="alt" data-a="${l.length ? 'own' : 'edit'}" data-id="${t.id}" aria-label="Modifier ${esc(t.name)}">Modifier</button></div>`;
   }).join('');
 }
@@ -681,18 +684,29 @@ const ACT = {
   tdel(i) { F.eq.splice(+i, 1); keepY(turns); },
   weekday(i) { let d = today(); while (dow(d) !== +i) d = plus(d, 1); $('td').value = d; $('dyw').querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x.dataset.id === i)); bellHint(); preview(); },
   own(id) {
-    const t = task(id); if (!t || !can()) return; const l = alike(t).length ? alike(t) : [t], has = p => l.some(x => x.who[0] === p.id);
-    open(`<h2>${esc(t.name)}</h2><p>Chacun le fait de son côté, quand c'est son jour.</p><p class="lab">Pour qui ?</p><div class="chips" style="margin:0">${S.people.map(p => `<button data-a="toggle" data-own="${p.id}" aria-pressed="${has(p)}">${esc(p.name)}</button>`).join('')}</div><p class="err" id="terr" role="alert"></p><div class="acts"><button class="go full" data-a="own2" data-id="${id}">Enregistrer</button></div>
+    const t = task(id); if (!t || !can()) return; const l = alike(t).length ? alike(t) : [t], has = p => l.some(x => isIn(x.who[0], p.id)), tm = l.map(x => x.who[0]).find(duo), c = (k, p, on) => `<button data-a="ownt" data-${k}="${p.id}" aria-pressed="${!!on}">${esc(p.name)}</button>`;
+    open(`<h2>${esc(t.name)}</h2><p>Chacun le fait de son côté, quand c'est son jour.</p><p class="lab">Pour qui ?</p><div class="chips" style="margin:0">${S.people.map(p => c('own', p, has(p))).join('')}</div>
+      ${S.people.length > 1 ? `<p class="lab">Qui le fait en équipe ?</p><p class="mute" style="margin:-4px 0 8px">Facultatif. Par exemple, deux personnes qui dorment dans le même lit.</p><div class="chips" style="margin:0">${S.people.map(p => c('team', p, tm && isIn(tm, p.id))).join('')}</div>` : ''}<p class="bad" id="terr" role="alert"></p><div class="acts"><button class="go full" data-a="own2" data-id="${id}">Enregistrer</button></div>
       <p class="lab">Changer le jour ou l'heure</p>${l.map(x => `<div class="row">${chip(x.who[0])}<span class="n">${esc(nameOf(x.who[0]))}<small>${esc(cap(when(x)))}</small></span><button class="alt" data-a="edit" data-id="${x.id}" aria-label="Modifier pour ${esc(nameOf(x.who[0]))}">Modifier</button></div>`).join('')}
-      <div class="acts"><button class="bad full" data-a="own0" data-id="${id}">Supprimer pour tout le monde</button></div>`);
+      <div class="acts">${S.people.length > 1 ? `<button class="alt full" data-a="ownr" data-id="${id}">Le faire plutôt à tour de rôle</button>` : ''}<button class="bad full" data-a="own0" data-id="${id}">Supprimer pour tout le monde</button></div>`);
+  },
+  ownt(_, b) {
+    const on = b.getAttribute('aria-pressed') !== 'true', p = b.dataset.own || b.dataset.team; $('terr').textContent = ''; b.setAttribute('aria-pressed', on);
+    if (b.dataset.team && on) D.querySelector(`[data-own="${p}"]`).setAttribute('aria-pressed', true);
+    if (b.dataset.own && !on) D.querySelector(`[data-team="${p}"]`)?.setAttribute('aria-pressed', false);
   },
   own2(id) {
-    const t = task(id); if (!t || !can()) return close(); const l = alike(t).length ? alike(t) : [t], on = [...D.querySelectorAll('[data-own][aria-pressed=true]')].map(b => b.dataset.own);
+    const t = task(id); if (!t || !can()) return close(); const l = alike(t).length ? alike(t) : [t], got = k => [...D.querySelectorAll(`[data-${k}][aria-pressed=true]`)].map(b => b.dataset[k]), on = got('own'), tm = got('team');
     if (!on.length) return $('terr').textContent = 'Choisissez au moins une personne.';
-    const old = copy(S), gone = l.filter(x => !on.includes(x.who[0])), plusOnes = on.filter(p => !l.some(x => x.who[0] === p));
-    const add = plusOnes.map(p => { const n = { ...copy(t), id: rid(), who: [p], turn: p }; delete n.rem; delete n.no; while (n.every && n.due < today()) n.due = step(n, n.due); return n; });
-    const at = S.tasks.indexOf(l.at(-1)) + 1; S.tasks.splice(at, 0, ...add); S.tasks = S.tasks.filter(x => !gone.includes(x));
-    close(); stay(commit); toast(gone.length || add.length ? `C'est noté pour ${on.map(p => nameOf(p)).join(', ')}.` : 'Rien à changer.', gone.length || add.length ? old : null);
+    if (tm.length === 1) return $('terr').textContent = 'Une équipe, c\'est au moins deux personnes.';
+    const want = [...(tm.length ? [tm.join('+')] : []), ...on.filter(p => !tm.includes(p))], old = copy(S), gone = l.filter(x => !want.includes(x.who[0])), fresh1 = want.filter(u => !l.some(x => x.who[0] === u));
+    const add = fresh1.map(u => { const n = { ...copy(l.find(x => crew(x.who[0]).some(p => isIn(u, p))) || t), id: rid(), who: [u], turn: u }; delete n.rem; delete n.no; while (n.every && n.due < today()) n.due = step(n, n.due); return n; });
+    S.tasks.splice(S.tasks.indexOf(l.at(-1)) + 1, 0, ...add); S.tasks = S.tasks.filter(x => !gone.includes(x));
+    close(); stay(commit); toast(gone.length || add.length ? `C'est noté : ${want.map(u => nameOf(u) + (duo(u) ? ' ensemble' : '')).join(', ')}.` : 'Rien à changer.', gone.length || add.length ? old : null);
+  },
+  ownr(id) {
+    const t = task(id); if (!t || !can()) return close(); const l = alike(t).length ? alike(t) : [t], who = l.map(x => x.who[0]);
+    editSheet({ ...copy(t), who: who.length > 1 ? who : S.people.map(p => p.id), turn: t.turn }); F.merge = l.filter(x => x !== t).map(x => x.id);
   },
   own0(id) { const t = task(id); if (!t || !can()) return close(); const old = copy(S), l = alike(t).length ? alike(t) : [t]; S.tasks = S.tasks.filter(x => !l.includes(x)); close(); stay(commit); toast(`« ${t.name} » supprimé pour tout le monde.`, old); },
   toggle(id, b) { b.setAttribute('aria-pressed', b.getAttribute('aria-pressed') !== 'true'); if (b.dataset.same) F.same = [...D.querySelectorAll('[data-same][aria-pressed=true]')].map(x => x.dataset.same); if (b.dataset.wd) preview(); },
@@ -809,7 +823,7 @@ document.addEventListener('submit', e => {
     if (every === 100) while (!wd.includes(dow(due))) due = plus(due, 1);
     const old = task(f.dataset.id), keep = old ? old.who.filter(x => on.includes(x)) : [], v = { name, every, wd, dom, hour, ...($('tb') ? { bh: +$('tb').value || 0, bd: every === 1 ? 0 : +$('tbd').value, nag: every !== 1 && $('tnag').checked } : {}), due, turn, who: F.eq ? on : [...keep, ...on.filter(x => !keep.includes(x))] };
     if (every && F.eq) (F.same || []).forEach(id => { const o = task(id); if (o) { const { name: _, ...z } = copy(v); Object.assign(o, z); } });
-    old ? Object.assign(old, v) : S.tasks.push({ id: rid(), ...v }); close(); stay(commit);
+    old ? Object.assign(old, v) : S.tasks.push({ id: rid(), ...v }); if (F.merge?.length) S.tasks = S.tasks.filter(x => !F.merge.includes(x.id)); close(); stay(commit);
   }
 });
 document.addEventListener('input', e => { if (/^(rw|jn|en)$/.test(e.target.id) && $('rsum')) showSum(); });
