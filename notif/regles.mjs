@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 const src = readFileSync(new URL('../app.js', import.meta.url), 'utf8');
 const cut = (a, b) => { const i = src.indexOf(a), j = src.indexOf(b, i); if (i < 0 || j < 0) throw new Error('repère introuvable dans app.js'); return src.slice(i, j); };
 const lib = new Function(`
-  let S = { people: [], tasks: [], log: [] }, claims = {};
+  let S = { people: [], tasks: [], log: [] }, claims = {}; const H = { cur: '' }, mine = () => '';
   const person = id => S.people.find(p => p.id === id), claimOf = t => claims[t.id]?.due === t.due ? claims[t.id] : null;
   ${cut('/* Dates locales', '/* Données */')}
   ${cut('const str = (x, n)', 'function adopt(')}

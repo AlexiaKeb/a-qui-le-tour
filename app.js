@@ -76,7 +76,7 @@ function tidy(d) {
   const has = id => people.some(p => p.id === id);
   const unit = u => typeof u === 'string' && crew(u).length < 9 && crew(u).every(has);
   const tasks = arr(d.tasks).filter(t => ident(t.id) && unit(t.turn)).map(t => ({ id: t.id, name: str(t.name, 40), every: num(t.every), due: day(t.due), turn: t.turn, who: arr(t.who).filter(unit), wd: arr(t.wd).map(num), dom: num(t.dom), hour: num(t.hour), bh: num(t.bh), bd: num(t.bd), nag: !!t.nag, rem: num(t.rem), no: num(t.no) })).filter(t => t.who.includes(t.turn) && (t.every !== 100 || t.wd.some(i => i >= 0 && i < 7)) && t.every >= 0);
-  const log = arr(d.log).map(x => ({ name: str(x.name, 40), by: ident(x.by), at: day(x.at), due: day(x.due), st: ['ok', 'late', 'miss'].includes(x.st) ? x.st : 'ok', ...(x.ex ? { ex: str(x.ex, 60) } : {}) }));
+  const log = arr(d.log).map(x => ({ name: str(x.name, 40), by: ident(x.by), at: day(x.at), due: day(x.due), st: ['ok', 'late', 'miss'].includes(x.st) ? x.st : 'ok', ...(x.ex ? { ex: str(x.ex, 60) } : {}), ...(x.w ? { w: ident(x.w) } : {}) }));
   return { name: str(d.name, 40), people, tasks, log, open: !!d.open, rev: num(d.rev), members: Object.fromEntries(obj(d.members).map(([u, p]) => [u, ident(p)])), bells: Object.fromEntries(obj(d.bells).map(([u, b]) => [u, !!b])), claims: Object.fromEntries(obj(d.claims).filter(([, c]) => c).map(([k, c]) => [k, { due: day(c.due), at: day(c.at), ...(c.by ? { by: ident(c.by) } : {}), ...(c.ex ? { ex: str(c.ex, 60) } : {}) }])) };
 }
 function adopt(d) {
@@ -137,7 +137,7 @@ function advance(t, d, who, keep) {
 }
 const note = (t, by, st, ex) => {
   const d = t.due < today() ? t.due : today(), l = crew(by), h = duo(by) ? l.filter(id => here(person(id), d)) : l;
-  (h.length ? h : l).forEach(id => S.log.push({ name: t.name, by: id, at: today(), due: t.due, st, ex })); if (S.log.length > 600) S.log = S.log.slice(-600);
+  (h.length ? h : l).forEach(id => S.log.push({ name: t.name, by: id, at: today(), due: t.due, st, ex, ...(H.cur ? { w: mine() || 'x' } : {}) })); if (S.log.length > 600) S.log = S.log.slice(-600);
 };
 /* Remet les tours d'aplomb quand quelqu'un est parti. Partir sans avoir fait sa tâche compte quand même. */
 function settle(t) {
@@ -171,7 +171,7 @@ function deal(p) {
 }
 function dealText(p) {
   const k = deal(p); if (!k) return '';
-  return `Récompense : ${low(p.reward)}. ` + (k.lost ? 'Perdue cette semaine, on recommence lundi.' : k.left ? `Encore possible, reste ${pl(k.left, 'joker')}.` : 'Encore possible, mais plus le droit à un oubli.');
+  return `Récompense : ${low(p.reward)}. ` + (k.lost ? 'Perdue cette semaine, on recommence lundi.' : k.left ? `Encore possible, reste ${pl(k.left, 'joker')}.` : k.all ? 'Encore possible, mais plus aucun oubli permis.' : 'Encore possible si tout est fait.');
 }
 function addPerson(name) {
   const used = S.people.map(p => p.c); let c = COLORS.findIndex((_, i) => !used.includes(i)); if (c < 0) c = S.people.length;
@@ -277,18 +277,19 @@ function job(t, p) {
 }
 /* Les prochaines tâches d'une personne : le premier passage de chacune, regroupé par jour */
 let ahead = [];
+const did = p => { const l = S.log.filter(x => x.at === today() && x.by === p.id && x.st !== 'miss'); return l.length ? `<div class="did"><p>Fait aujourd'hui</p><ul>${l.map(x => `<li>${esc(x.name)}</li>`).join('')}</ul></div>` : ''; };
 function soon(p) {
   const l = ahead.flatMap(([t, o]) => { const x = o.find(([d, u]) => d > today() && isIn(u, p.id) && here(p, d)); return x ? [[x[0], t, x[1]]] : []; }).sort((a, b) => a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : (a[1].hour || 24) - (b[1].hour || 24));
   if (!l.length) return '';
   const near = l.filter(x => gap(x[0]) < 31), list = near.length ? near : l.filter(x => x[0] === l[0][0]), days = [...new Set(list.map(x => x[0]))];
-  return `<div class="soon">${days.map(d => `<p>${esc(cap(on(d)))}</p><ul>${list.filter(x => x[0] === d).map(([, t, u]) => { const x = `${esc(t.name)}${esc(mates(u, p.id))}${t.hour ? `, avant ${t.hour}\u00a0h` : ''}`; return `<li>${t.due === d && t.turn === u ? `<button data-a="open" data-id="${t.id}">${x}</button>` : x}</li>`; }).join('')}</ul>`).join('')}</div>`;
+  return `<div class="soon"><h3>À venir</h3>${days.map(d => `<p>${esc(cap(on(d)))}</p><ul>${list.filter(x => x[0] === d).map(([, t, u]) => { const x = `${esc(t.name)}${esc(mates(u, p.id))}${t.hour ? `, avant ${t.hour}\u00a0h` : ''}`; return `<li>${t.due === d && t.turn === u ? `<button data-a="open" data-id="${t.id}">${x}</button>` : x}</li>`; }).join('')}</ul>`).join('')}</div>`;
 }
 function band(p) {
   const l = sorted(S.tasks.filter(t => isIn(t.turn, p.id))), d = l.filter(t => gap(t.due) <= 0), k = deal(p), inn = here(p, today()), b = !inn && back(p);
   return `<section class="band ${inn ? '' : 'out'}" style="--c:${colorOf(p.id)}"><div class="w"><div class="bh"><h2>${esc(p.name)}</h2>${k && inn && k.all ? jk(k) : ''}</div>
     ${!inn ? `<p>Pas là${b ? `, retour ${esc(on(b))}` : ''}. Aucun tour en attendant.</p>` : k ? `<p>${esc(dealText(p))}</p>` : ''}
     ${d.map(t => job(t, p)).join('')}
-    ${inn && !d.length ? "<p class=\"free\">Rien aujourd'hui.</p>" : ''}${soon(p)}
+    ${did(p)}${inn && !d.length && !did(p) ? "<p class=\"free\">Rien à faire aujourd'hui.</p>" : ''}${soon(p)}
     ${inn && can() ? `<button class="lk" data-a="send" data-id="${p.id}">Lui envoyer sa semaine</button>` : ''}</div></section>`;
 }
 const chip = id => `<span class="sq" style="background:${colorOf(id)}"></span>`;
@@ -322,7 +323,7 @@ const VIEWS = {
       return `<div class="fact"><div><b>${esc(p.name)}</b><span>${t ? `${Math.round(v[0] / t * 100)} % à l'heure` : 'rien de noté'}</span></div>${t ? `<div class="bar3">${v.map((x, i) => x ? `<i class="k${i + 1}" style="flex:${x}">${x}</i>` : '').join('')}</div>` : ''}</div>`;
     }).join('')}
       ${ex.length ? `<h2>Le palmarès des excuses</h2>${ex.map(([p, e, c], i) => `<div class="exq"><p style="background:${colorOf(p.id)}">« ${esc(e)} »</p><span>${esc(p.name)}, ${c} fois${i === 0 && c > 1 ? ', tenant du titre' : ''}</span></div>`).join('')}` : ''}
-      <h2>Tout ce qui s'est passé</h2>${[...l].reverse().slice(0, 40).map(x => line(x.name, `${nameOf(x.by)}, ${ST[x.st || 'ok']}${x.ex ? ` : ${low(x.ex)}` : ''}`, x.by, gap(x.at) === 0 ? "aujourd'hui" : gap(x.at) === -1 ? 'hier' : fmt(x.at, { day: 'numeric', month: 'short' }))).join('')}`;
+      <h2>Tout ce qui s'est passé</h2>${[...l].reverse().slice(0, 40).map(x => line(x.name, `${nameOf(x.by)}, ${ST[x.st || 'ok']}${x.ex ? ` : ${low(x.ex)}` : ''}${x.w && x.st !== 'miss' ? x.w === x.by ? '. Coché par la personne elle-même' : `. Validé par ${person(x.w)?.name || 'quelqu\'un qui gère la maison'}` : ''}`, x.by, gap(x.at) === 0 ? "aujourd'hui" : gap(x.at) === -1 ? 'hier' : fmt(x.at, { day: 'numeric', month: 'short' }))).join('')}`;
   },
   home() {
     if (!can()) return `<h2>Vous êtes ${esc(person(mine())?.name || 'en visite')}</h2><p>Quand une tâche est faite, touchez « C'est fait ». Quelqu'un qui gère la maison valide.</p><div class="acts"><button class="alt full" data-a="whoami">Changer de prénom</button>${bellBtn()}<button class="alt full" data-a="rules">La règle des jokers</button></div>${homes()}${LINKS}`;
