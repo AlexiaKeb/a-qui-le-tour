@@ -280,7 +280,7 @@ let ahead = [];
 function soon(p) {
   const l = ahead.flatMap(([t, o]) => { const x = o.find(([d, u]) => d > today() && isIn(u, p.id) && here(p, d)); return x ? [[x[0], t, x[1]]] : []; }).sort((a, b) => a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : (a[1].hour || 24) - (b[1].hour || 24));
   if (!l.length) return '';
-  const near = l.filter(x => gap(x[0]) < 14), list = near.length ? near : l.filter(x => x[0] === l[0][0]), days = [...new Set(list.map(x => x[0]))];
+  const near = l.filter(x => gap(x[0]) < 31), list = near.length ? near : l.filter(x => x[0] === l[0][0]), days = [...new Set(list.map(x => x[0]))];
   return `<div class="soon">${days.map(d => `<p>${esc(cap(on(d)))}</p><ul>${list.filter(x => x[0] === d).map(([, t, u]) => { const x = `${esc(t.name)}${esc(mates(u, p.id))}${t.hour ? `, avant ${t.hour} h` : ''}`; return `<li>${t.due === d && t.turn === u ? `<button data-a="open" data-id="${t.id}">${x}</button>` : x}</li>`; }).join('')}</ul>`).join('')}</div>`;
 }
 function band(p) {
@@ -746,6 +746,18 @@ document.addEventListener('submit', e => {
 document.addEventListener('change', e => { if (e.target.id === 'te') kind(); if (e.target.id === 'td' && e.target.value) $('dyw').querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', +x.dataset.id === dow(e.target.value))); if (/^(td|th|tbd?)$/.test(e.target.id)) bellHint(); if (e.target.id === 'tw' && F) F.turn = e.target.value; if (/^(td|tw)$/.test(e.target.id) && F) preview(); if (e.target.id === 'hname') { S.name = e.target.value.trim(); save(); drawTop(); } });
 let shown = today();
 document.addEventListener('visibilitychange', () => { if (!document.hidden && shown !== today() && !D.open) { shown = today(); draw(); } });
+/* Nouvelle version en ligne : on recharge, sauf si une fenêtre est ouverte ou un champ en cours */
+const V = document.documentElement.dataset.v;
+async function fresh() {
+  if (!V || D.open || waiting || document.activeElement?.matches('input,select')) return;
+  try {
+    const { v } = await (await fetch(`version.json?${Date.now()}`, { cache: 'no-store' })).json();
+    if (!/^[a-z0-9]{10}$/.test(v) || v === V || sessionStorage.getItem('maj') === v || D.open) return;
+    sessionStorage.setItem('maj', v); const u = new URL(location.href); u.searchParams.set('v', v); location.replace(u);
+  } catch (e) {}
+}
+setTimeout(fresh, 1500); setInterval(() => document.hidden || fresh(), 3e5);
+document.addEventListener('visibilitychange', () => document.hidden || fresh()); addEventListener('pageshow', e => e.persisted && fresh());
 draw(); connect();
 if (H.fresh) { delete H.fresh; saveH(); ACT.invite(); }
 join(location.hash); addEventListener('hashchange', () => join(location.hash));
