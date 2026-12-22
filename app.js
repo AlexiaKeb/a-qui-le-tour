@@ -42,7 +42,7 @@ const low = s => /^[A-ZÀ-Ý][a-zà-ÿ]/.test(s) ? s[0].toLowerCase() + s.slice(
 
 /* Données */
 const blank = () => ({ v: 1, name: '', people: [], tasks: [], log: [], ready: false });
-let S = blank(), tab = 'todo', undo = null, saveFailed = false;
+let fixing = '', S = blank(), tab = 'todo', undo = null, saveFailed = false;
 /* Maisons : H.cur = maison partagée affichée, ou '' pour celle de cet appareil */
 const HK = 'a-qui-le-tour-maisons';
 let H = { cur: '', list: {} };
@@ -277,7 +277,8 @@ function job(t, p) {
 }
 /* Les prochaines tâches d'une personne : le premier passage de chacune, regroupé par jour */
 let ahead = [];
-const did = p => { const l = S.log.filter(x => x.at === today() && x.by === p.id && x.st !== 'miss'); return l.length ? `<div class="did"><p>Fait aujourd'hui</p><ul>${l.map(x => `<li>${esc(x.name)}</li>`).join('')}</ul></div>` : ''; };
+const did = p => { const l = S.log.filter(x => x.at === today() && x.by === p.id && x.st !== 'miss'); return l.length ? `<div class="did"><p>Fait aujourd'hui</p><ul>${l.map(x => `<li><span>${esc(x.name)}</span>${fixB(x)}</li>`).join('')}</ul></div>` : ''; };
+const fixB = x => can() ? `<button class="tx" data-a="fix" data-id="${S.log.indexOf(x)}" aria-label="Corriger : ${esc(x.name)}, ${esc(nameOf(x.by))}">Corriger</button>` : '';
 function soon(p) {
   const l = ahead.flatMap(([t, o]) => { const x = o.find(([d, u]) => d > today() && isIn(u, p.id) && here(p, d)); return x ? [[x[0], t, x[1]]] : []; }).sort((a, b) => a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : (a[1].hour || 24) - (b[1].hour || 24));
   if (!l.length) return '';
@@ -293,7 +294,7 @@ function band(p) {
     ${inn && can() ? `<button class="lk" data-a="send" data-id="${p.id}">Lui envoyer sa semaine</button>` : ''}</div></section>`;
 }
 const chip = id => `<span class="sq" style="background:${colorOf(id)}"></span>`;
-const line = (a, b, id, r) => `<div class="row">${chip(id)}<span class="n">${esc(a)}<small>${esc(b)}</small></span><span class="mute">${esc(r)}</span></div>`;
+const line = (a, b, id, r, c) => `<div class="row">${chip(id)}<span class="n">${esc(a)}<small>${esc(b)}</small></span><span class="mute">${esc(r)}${c ? `<br>${c}` : ''}</span></div>`;
 const ST = { ok: 'fait', late: 'fait en retard', miss: 'pas fait' };
 
 const VIEWS = {
@@ -323,7 +324,7 @@ const VIEWS = {
       return `<div class="fact"><div><b>${esc(p.name)}</b><span>${t ? `${Math.round(v[0] / t * 100)} % à l'heure` : 'rien de noté'}</span></div>${t ? `<div class="bar3">${v.map((x, i) => x ? `<i class="k${i + 1}" style="flex:${x}">${x}</i>` : '').join('')}</div>` : ''}</div>`;
     }).join('')}
       ${ex.length ? `<h2>Le palmarès des excuses</h2>${ex.map(([p, e, c], i) => `<div class="exq"><p style="background:${colorOf(p.id)}">« ${esc(e)} »</p><span>${esc(p.name)}, ${c} fois${i === 0 && c > 1 ? ', tenant du titre' : ''}</span></div>`).join('')}` : ''}
-      <h2>Tout ce qui s'est passé</h2>${[...l].reverse().slice(0, 40).map(x => line(x.name, `${nameOf(x.by)}, ${ST[x.st || 'ok']}${x.ex ? ` : ${low(x.ex)}` : ''}${x.w && x.st !== 'miss' ? x.w === x.by ? '. Coché par la personne elle-même' : `. Validé par ${person(x.w)?.name || 'quelqu\'un qui gère la maison'}` : ''}`, x.by, gap(x.at) === 0 ? "aujourd'hui" : gap(x.at) === -1 ? 'hier' : fmt(x.at, { day: 'numeric', month: 'short' }))).join('')}`;
+      <h2>Tout ce qui s'est passé</h2>${[...l].reverse().slice(0, 40).map(x => line(x.name, `${nameOf(x.by)}, ${ST[x.st || 'ok']}${x.ex ? ` : ${low(x.ex)}` : ''}${x.w && x.st !== 'miss' ? x.w === x.by ? '. Coché par la personne elle-même' : `. Validé par ${person(x.w)?.name || 'quelqu\'un qui gère la maison'}` : ''}`, x.by, gap(x.at) === 0 ? "aujourd'hui" : gap(x.at) === -1 ? 'hier' : fmt(x.at, { day: 'numeric', month: 'short' }), fixB(x))).join('')}`;
   },
   home() {
     if (!can()) return `<h2>Vous êtes ${esc(person(mine())?.name || 'en visite')}</h2><p>Quand une tâche est faite, touchez « C'est fait ». Quelqu'un qui gère la maison valide.</p><div class="acts"><button class="alt full" data-a="whoami">Changer de prénom</button>${bellBtn()}<button class="alt full" data-a="rules">La règle des jokers</button></div>${homes()}${LINKS}`;
@@ -668,6 +669,16 @@ const ACT = {
   tdel(i) { F.eq.splice(+i, 1); keepY(turns); },
   weekday(i) { let d = today(); while (dow(d) !== +i) d = plus(d, 1); $('td').value = d; $('dyw').querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x.dataset.id === i)); bellHint(); preview(); },
   toggle(id, b) { b.setAttribute('aria-pressed', b.getAttribute('aria-pressed') !== 'true'); if (b.dataset.same) F.same = [...D.querySelectorAll('[data-same][aria-pressed=true]')].map(x => x.dataset.same); if (b.dataset.wd) preview(); },
+  fix(i) {
+    const x = S.log[i]; if (!x || !can()) return; fixing = JSON.stringify(x);
+    open(`<h2>Corriger</h2><p>${esc(x.name)} : noté « ${ST[x.st || 'ok']} » pour ${esc(nameOf(x.by))}.</p>${S.people.length > 1 ? `<p class="lab">En fait, c'était :</p><div class="chips">${S.people.filter(p => p.id !== x.by).map(p => `<button data-a="fixed" data-id="${p.id}">${chip(p.id)}${esc(p.name)}</button>`).join('')}</div>` : ''}<div class="acts"><button class="bad full" data-a="fixed" data-id="">Effacer cette ligne</button><button class="alt full" data-a="close">Ne rien changer</button></div><p class="mute">Cela corrige l'historique, pas les prochains tours.</p>`);
+  },
+  fixed(id) {
+    const i = S.log.findIndex(x => JSON.stringify(x) === fixing); close(); if (i < 0 || !can()) return toast('Cette ligne a déjà changé.');
+    const old = copy(S), x = S.log[i];
+    if (id) x.by = id; else S.log.splice(i, 1);
+    stay(commit); toast(id ? `C'est corrigé : c'était ${nameOf(id)}.` : 'Ligne effacée.', old);
+  },
   del(id) { const old = copy(S), t = task(id); S.tasks = S.tasks.filter(x => x !== t); close(); commit(); toast(`« ${t.name} » supprimé.`, old); },
   pers(id) { ed = copy(person(id)); if (ed.rot && !ed.rot.iso) { const m = monday(today()); ed.rot = { from: m, on: Array.from({ length: 14 }, (_, i) => ed.rot.on[slot(ed, plus(m, i))]) }; } close(); persSheet(); },
   newdeal() { redo(p => { p.reward = ''; p.jokers ??= 1; }); },
