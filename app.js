@@ -34,7 +34,7 @@ function when(t) {
   const n = gap(t.due);
   if (n < -1) return `en retard de ${-n} jours`;
   if (n === -1) return 'en retard depuis hier';
-  return on(t.due) + (t.hour ? ` avant ${t.hour} h` : '');
+  return on(t.due) + (t.hour ? ` avant ${t.hour}\u00a0h` : '');
 }
 const freq = t => t.every === 100 ? 'Chaque ' + t.wd.map(i => LONG[i]).join(', ') : FREQ.find(f => f[0] === t.every)?.[1] || '';
 /* Nom d'une tâche au milieu d'une phrase */
@@ -210,7 +210,7 @@ function remindText(t) {
 const mates = (u, id) => duo(u) ? ` avec ${nameOf(crew(u).filter(x => x !== id).join('+'))}` : '';
 function weekOf(p) {
   const l = S.tasks.flatMap(t => plan(t, 7).filter(o => isIn(o[1], p.id)).map(o => [o[0], t, o[1]])).sort((a, b) => a[0] < b[0] ? -1 : 1), k = dealText(p);
-  return `${p.name}, ta semaine :\n` + (l.length ? l.map(([d, t, u]) => `- ${cap(fmt(d, { weekday: 'long', day: 'numeric' }))} : ${low(t.name)}${mates(u, p.id)}${t.hour ? ` (avant ${t.hour} h)` : ''}`).join('\n') : '- Rien. Profite.') + (k ? `\n\n${k}` : '');
+  return `${p.name}, ta semaine :\n` + (l.length ? l.map(([d, t, u]) => `- ${cap(fmt(d, { weekday: 'long', day: 'numeric' }))} : ${low(t.name)}${mates(u, p.id)}${t.hour ? ` (avant ${t.hour}\u00a0h)` : ''}`).join('\n') : '- Rien. Profite.') + (k ? `\n\n${k}` : '');
 }
 function allWeek() {
   const m = occ(7); let s = `À qui le tour ? ${S.name}\n`;
@@ -281,7 +281,7 @@ function soon(p) {
   const l = ahead.flatMap(([t, o]) => { const x = o.find(([d, u]) => d > today() && isIn(u, p.id) && here(p, d)); return x ? [[x[0], t, x[1]]] : []; }).sort((a, b) => a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : (a[1].hour || 24) - (b[1].hour || 24));
   if (!l.length) return '';
   const near = l.filter(x => gap(x[0]) < 31), list = near.length ? near : l.filter(x => x[0] === l[0][0]), days = [...new Set(list.map(x => x[0]))];
-  return `<div class="soon">${days.map(d => `<p>${esc(cap(on(d)))}</p><ul>${list.filter(x => x[0] === d).map(([, t, u]) => { const x = `${esc(t.name)}${esc(mates(u, p.id))}${t.hour ? `, avant ${t.hour} h` : ''}`; return `<li>${t.due === d && t.turn === u ? `<button data-a="open" data-id="${t.id}">${x}</button>` : x}</li>`; }).join('')}</ul>`).join('')}</div>`;
+  return `<div class="soon">${days.map(d => `<p>${esc(cap(on(d)))}</p><ul>${list.filter(x => x[0] === d).map(([, t, u]) => { const x = `${esc(t.name)}${esc(mates(u, p.id))}${t.hour ? `, avant ${t.hour}\u00a0h` : ''}`; return `<li>${t.due === d && t.turn === u ? `<button data-a="open" data-id="${t.id}">${x}</button>` : x}</li>`; }).join('')}</ul>`).join('')}</div>`;
 }
 function band(p) {
   const l = sorted(S.tasks.filter(t => isIn(t.turn, p.id))), d = l.filter(t => gap(t.due) <= 0), k = deal(p), inn = here(p, today()), b = !inn && back(p);
@@ -299,7 +299,7 @@ const VIEWS = {
   todo() {
     const w = p => { const l = S.tasks.filter(t => isIn(t.turn, p.id) && gap(t.due) <= 0); return !here(p, today()) ? 3 : l.some(t => gap(t.due) < 0) ? 0 : l.length ? 1 : 2; };
     const m = mine(); ahead = S.tasks.map(t => [t, plan(t, 60)]);
-    return bellCard() + [...S.people].sort((a, b) => (b.id === m) - (a.id === m) || w(a) - w(b)).map(band).join('') + (!can() ? '' : `<div class="w"><div class="acts two"><button class="go full" data-a="draw">Tirer une corvée au sort</button><button class="alt full" data-a="edit" data-id="">Ajouter une tâche régulière</button><button class="alt full" data-a="once" data-id="">Ajouter une tâche unique</button><button class="alt full" data-a="share">Envoyer le planning à tous</button>${window.NET && !H.cur ? '<button class="alt full" data-a="share1">Partager la maison</button>' : ''}</div></div>`);
+    return bellCard() + [...S.people].sort((a, b) => (b.id === m) - (a.id === m) || w(a) - w(b)).map(band).join('') + (!can() ? '' : `<div class="w"><div class="acts two"><button class="go full" data-a="draw">Trouver un volontaire au hasard</button><button class="alt full" data-a="edit" data-id="">Ajouter une tâche régulière</button><button class="alt full" data-a="once" data-id="">Ajouter une tâche unique</button><button class="alt full" data-a="share">Envoyer le planning à tous</button>${window.NET && !H.cur ? '<button class="alt full" data-a="share1">Partager la maison</button>' : ''}</div></div>`);
   },
   week() {
     const sw = `<div class="switch" role="group" aria-label="Affichage">${[['week', '7 jours'], ['month', 'Mois'], ['year', 'Année']].map(([k, n]) => `<button data-a="cal" data-id="${k}" aria-pressed="${calMode === k}">${n}</button>`).join('')}</div>`;
@@ -641,11 +641,11 @@ const ACT = {
   /* Tirage au sort parmi les présents */
   draw() {
     const l = S.people.filter(p => here(p, today())), abs = S.people.filter(p => !l.includes(p));
-    open(`<h2>Tirage au sort</h2><p>Personne ne veut le faire ? L'appli choisit quelqu'un au hasard.</p><label for="dn">Quelle corvée ?</label><input id="dn" maxlength="40" autocomplete="off" placeholder="Par exemple : aller chercher le pain"><p class="lab">Qui peut être choisi ?</p><div class="chips" style="margin:0">${l.map(p => `<button data-a="toggle" data-id="${p.id}" aria-pressed="true">${esc(p.name)}</button>`).join('')}</div>${abs.length ? `<p class="mute" style="margin-top:8px">Pas à la maison aujourd'hui : ${esc(abs.map(p => p.name).join(', '))}.</p>` : ''}<p id="terr" class="bad" role="alert"></p><div id="slot" class="slot" role="status" hidden></div><div id="dact" class="acts"><button class="go full" data-a="roll">Tirer au sort</button></div>`);
+    open(`<h2>Un volontaire ?</h2><p>Besoin d'un coup de main, et personne ne bouge ? L'appli en choisit un au hasard.</p><label for="dn">De quoi avez-vous besoin ?</label><input id="dn" maxlength="40" autocomplete="off" placeholder="Par exemple : aller chercher le pain"><p class="lab">Qui peut être choisi ?</p><div class="chips" style="margin:0">${l.map(p => `<button data-a="toggle" data-id="${p.id}" aria-pressed="true">${esc(p.name)}</button>`).join('')}</div>${abs.length ? `<p class="mute" style="margin-top:8px">Pas à la maison aujourd'hui : ${esc(abs.map(p => p.name).join(', '))}.</p>` : ''}<p id="terr" class="bad" role="alert"></p><div id="slot" class="slot" role="status" hidden></div><div id="dact" class="acts"><button class="go full" data-a="roll">Tirer au sort</button></div>`);
   },
   roll() {
     const l = [...D.querySelectorAll('[data-a=toggle][aria-pressed=true]')].map(b => b.dataset.id), z = $('slot');
-    if (!$('dn').value.trim()) { $('terr').textContent = 'Écrivez d\'abord la corvée.'; return $('dn').focus(); }
+    if (!$('dn').value.trim()) { $('terr').textContent = 'Écrivez d\'abord ce qu\'il faut faire.'; return $('dn').focus(); }
     if (l.length < 2) return $('terr').textContent = 'Choisissez au moins deux personnes.';
     $('terr').textContent = ''; z.hidden = false; z.classList.remove('win');
     const w = l[Math.floor(Math.random() * l.length)], n = matchMedia('(prefers-reduced-motion:reduce)').matches ? 0 : 20; let k = 0;
@@ -654,10 +654,10 @@ const ACT = {
       if (!z.isConnected) return;
       const id = k < n ? l[k % l.length] : w; z.textContent = nameOf(id); z.style.background = colorOf(id);
       if (k++ < n) return setTimeout(go, 50 + k * k * .7);
-      z.classList.add('win'); $('dact').innerHTML = `<p style="text-align:center">C'est tombé sur ${esc(nameOf(w))}. Le sort ne prend pas les réclamations.</p><button class="go full" data-a="drawn" data-id="${w}">Ajouter à ses tâches du jour</button><button class="alt full" data-a="close">Ne pas l'ajouter</button>`;
+      z.classList.add('win'); $('dact').innerHTML = `<p style="text-align:center">Merci ${esc(nameOf(w))}, volontaire du jour ! Applaudissements.</p><button class="go full" data-a="drawn" data-id="${w}">Ajouter à ses tâches du jour</button><button class="alt full" data-a="close">Ne pas l'ajouter</button>`;
     }; go();
   },
-  drawn(id) { const n = $('dn').value.trim() || 'Corvée tirée au sort'; S.tasks.push({ id: rid(), name: n, every: 0, due: today(), who: [id], turn: id }); close(); tab = 'todo'; commit(); toast(`${nameOf(id)} : ${low(n)}. C'est écrit.`); },
+  drawn(id) { const n = $('dn').value.trim() || 'Un coup de main'; S.tasks.push({ id: rid(), name: n, every: 0, due: today(), who: [id], turn: id }); close(); tab = 'todo'; commit(); toast(`${nameOf(id)} : ${low(n)}. C'est écrit.`); },
   edit(id) { if (!S.people.length) return toast("Ajoutez d'abord une personne."); editSheet(task(id)); },
   once(d) { editSheet(null, { every: 0, due: d || today() }); },
   tmode(v) { F.eq = v ? (F.eq || [duo(F.turn) ? crew(F.turn) : [], []]) : null; if (!v && !F.ind.length) F.ind = S.people.map(p => p.id); keepY(turns); },
