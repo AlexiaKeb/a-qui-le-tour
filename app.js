@@ -329,7 +329,7 @@ const VIEWS = {
   home() {
     if (!can()) return `<h2>Vous êtes ${esc(person(mine())?.name || 'en visite')}</h2><p>Quand une tâche est faite, touchez « C'est fait ». Quelqu'un qui gère la maison valide.</p><div class="acts"><button class="alt full" data-a="whoami">Changer de prénom</button>${bellBtn()}<button class="alt full" data-a="rules">La règle des jokers</button></div>${homes()}${LINKS}`;
     return `<h2>Les habitants</h2><p class="mute">La récompense, la garde alternée et les vacances se règlent avec « Régler ».</p>${people()}<button class="lk" data-a="rules">La règle des jokers</button>
-      <h2>Les tâches</h2>${S.tasks.map(t => `<div class="row"><span class="n">${esc(t.name)}<small>${esc(freq(t))}${t.who.length === 1 ? `, ${esc(nameOf(t.who[0]))}` : ''}</small></span><button class="alt" data-a="edit" data-id="${t.id}" aria-label="Modifier ${esc(t.name)}">Modifier</button></div>`).join('')}
+      <h2>Les tâches</h2>${taskRows()}
       <div class="acts"><button class="alt full" data-a="edit" data-id="">Ajouter une tâche</button><button class="alt full" data-a="presets">Choisir dans la liste</button></div>
       <h2>Le nom de la maison</h2><input id="hname" maxlength="40" value="${esc(S.name)}" aria-label="Nom de la maison" placeholder="Chez nous, l'hôtel gratuit…">
       ${homes()}${H.cur ? '' : `<p class="mute" style="margin-top:26px">Vos données restent sur cet appareil${window.NET ? ' tant que vous ne partagez pas la maison' : ''}.</p>`+''}<button class="bad" style="padding:0" data-a="reset">Effacer et recommencer</button>${LINKS}`;
@@ -357,6 +357,17 @@ const link = x => `${location.origin}${location.pathname}#maison=${x}`;
 const bellBtn = () => window.PUSH_ON && H.cur ? `<button class="alt full" data-a="${bellOn() ? 'unbell' : 'bell'}">${bellOn() ? 'Couper les notifications ici' : 'Activer les notifications ici'}</button>` : '';
 /* Qui vérifie qu'une tâche est vraiment faite */
 const trust = o => `<div class="trust">${[['', 'Je vérifie', 'La personne dit « C\'est fait ». Vous allez voir, puis vous touchez « Valider » ou « Refuser ». Conseillé en famille.', !o], ['1', 'On se fait confiance', 'La personne coche, et c\'est réglé. Tout le monde peut aussi modifier les tâches et les tours. Plutôt pour un couple ou une coloc.', o]].map(([v, t, d, p]) => `<button data-a="so" data-id="${v}" aria-pressed="${!!p}"><b>${t}</b><small>${d}</small></button>`).join('')}</div>`;
+/* Tâches que chacun fait pour soi : une par personne, montrées sur une seule ligne */
+const alike = t => { const l = t && t.who.length === 1 && !duo(t.who[0]) ? S.tasks.filter(x => x.name === t.name && x.who.length === 1 && !duo(x.who[0]) && !x.every === !t.every) : []; return new Set(l.map(x => x.who[0])).size === l.length && l.length > 1 ? l : []; };
+function taskRows() {
+  const seen = new Set();
+  return S.tasks.map(t => {
+    if (seen.has(t.id)) return '';
+    const l = alike(t); l.forEach(x => seen.add(x.id));
+    const f = l.length ? `${l.every(x => freq(x) === freq(t)) ? freq(t) : 'Chacun son rythme'}. Chacun de son côté : ${l.map(x => nameOf(x.who[0])).join(', ')}` : freq(t) + (t.who.length === 1 ? `, ${nameOf(t.who[0])}` : '');
+    return `<div class="row"><span class="n">${esc(t.name)}<small>${esc(f)}</small></span><button class="alt" data-a="${l.length ? 'own' : 'edit'}" data-id="${t.id}" aria-label="Modifier ${esc(t.name)}">Modifier</button></div>`;
+  }).join('');
+}
 function homes() {
   if (!window.NET) return '';
   const ids = Object.keys(H.list), h = H.cur && home();
@@ -669,6 +680,21 @@ const ACT = {
   tadd() { F.eq.push([]); keepY(turns); },
   tdel(i) { F.eq.splice(+i, 1); keepY(turns); },
   weekday(i) { let d = today(); while (dow(d) !== +i) d = plus(d, 1); $('td').value = d; $('dyw').querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x.dataset.id === i)); bellHint(); preview(); },
+  own(id) {
+    const t = task(id); if (!t || !can()) return; const l = alike(t).length ? alike(t) : [t], has = p => l.some(x => x.who[0] === p.id);
+    open(`<h2>${esc(t.name)}</h2><p>Chacun le fait de son côté, quand c'est son jour.</p><p class="lab">Pour qui ?</p><div class="chips" style="margin:0">${S.people.map(p => `<button data-a="toggle" data-own="${p.id}" aria-pressed="${has(p)}">${esc(p.name)}</button>`).join('')}</div><p class="err" id="terr" role="alert"></p><div class="acts"><button class="go full" data-a="own2" data-id="${id}">Enregistrer</button></div>
+      <p class="lab">Changer le jour ou l'heure</p>${l.map(x => `<div class="row">${chip(x.who[0])}<span class="n">${esc(nameOf(x.who[0]))}<small>${esc(cap(when(x)))}</small></span><button class="alt" data-a="edit" data-id="${x.id}" aria-label="Modifier pour ${esc(nameOf(x.who[0]))}">Modifier</button></div>`).join('')}
+      <div class="acts"><button class="bad full" data-a="own0" data-id="${id}">Supprimer pour tout le monde</button></div>`);
+  },
+  own2(id) {
+    const t = task(id); if (!t || !can()) return close(); const l = alike(t).length ? alike(t) : [t], on = [...D.querySelectorAll('[data-own][aria-pressed=true]')].map(b => b.dataset.own);
+    if (!on.length) return $('terr').textContent = 'Choisissez au moins une personne.';
+    const old = copy(S), gone = l.filter(x => !on.includes(x.who[0])), plusOnes = on.filter(p => !l.some(x => x.who[0] === p));
+    const add = plusOnes.map(p => { const n = { ...copy(t), id: rid(), who: [p], turn: p }; delete n.rem; delete n.no; while (n.every && n.due < today()) n.due = step(n, n.due); return n; });
+    const at = S.tasks.indexOf(l.at(-1)) + 1; S.tasks.splice(at, 0, ...add); S.tasks = S.tasks.filter(x => !gone.includes(x));
+    close(); stay(commit); toast(gone.length || add.length ? `C'est noté pour ${on.map(p => nameOf(p)).join(', ')}.` : 'Rien à changer.', gone.length || add.length ? old : null);
+  },
+  own0(id) { const t = task(id); if (!t || !can()) return close(); const old = copy(S), l = alike(t).length ? alike(t) : [t]; S.tasks = S.tasks.filter(x => !l.includes(x)); close(); stay(commit); toast(`« ${t.name} » supprimé pour tout le monde.`, old); },
   toggle(id, b) { b.setAttribute('aria-pressed', b.getAttribute('aria-pressed') !== 'true'); if (b.dataset.same) F.same = [...D.querySelectorAll('[data-same][aria-pressed=true]')].map(x => x.dataset.same); if (b.dataset.wd) preview(); },
   fix(i) {
     const x = S.log[i]; if (!x || !can()) return; fixing = JSON.stringify(x);
@@ -754,7 +780,8 @@ const ACT = {
   },
   preset2() {
     const l = [...D.querySelectorAll('[data-pre][aria-pressed=true]')].map(b => b.dataset.pre); if (!l.length) return close();
-    const old = S.tasks; start(l); S.tasks = [...old, ...S.tasks]; close(); commit(); toast(`${pl(l.length, 'tâche ajoutée', 'tâches ajoutées')}. Touchez « Modifier » pour choisir les jours et les tours.`); tab = 'home'; draw();
+    const before = copy(S), old = S.tasks; start(l); S.tasks = [...old, ...S.tasks]; close(); commit(); toast(`${pl(l.length, 'tâche ajoutée', 'tâches ajoutées')}. Touchez « Modifier » pour choisir les jours et les tours.`, before); tab = 'home'; draw();
+    const mine1 = l.length === 1 && PRESETS.find(p => p[0] === l[0])?.[2] && S.tasks.find(t => t.name === l[0]); if (mine1 && S.people.length > 1) ACT.own(mine1.id);
   },
   undo() { if (undo && can()) { S = undo; undo = null; $('toast').hidden = true; commit(); } },
   close
