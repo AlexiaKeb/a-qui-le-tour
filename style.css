@@ -65,8 +65,7 @@ main .w>h2{font-size:24px;margin:34px 0 10px}main .w>h2:first-child{margin-top:0
 .sq{width:16px;height:16px;border-radius:4px;flex:none;display:inline-block}
 .row{display:flex;align-items:center;gap:11px;padding:10px 0;border-bottom:1px solid var(--line);line-height:1.25}
 .row .n{flex:1;font-weight:600;overflow-wrap:anywhere}.row>.mute{text-align:right;max-width:34%}
-.add{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px;margin-top:14px}
-@media(max-width:400px){.add{grid-template-columns:1fr 1fr}.add input{grid-column:1/-1}}
+.add{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;margin-top:14px}
 
 /* Calendrier */
 .switch{display:grid;grid-template-columns:repeat(3,1fr);border:2px solid var(--ink);border-radius:8px;margin-bottom:18px;overflow:hidden}
@@ -104,7 +103,7 @@ dialog h2{font-size:24px;margin:0 44px 6px 0}
 label,.lab{display:block;font-weight:700;margin:16px 0 6px}
 .msg{white-space:pre-wrap;background:var(--soft);border-radius:16px 16px 16px 3px;padding:14px 16px;font-size:16px;margin-top:12px;max-height:40vh;overflow-y:auto;overflow-wrap:anywhere}
 .deal{background:var(--sun);border-radius:10px;padding:16px 16px 18px;margin-top:16px}.deal h3{font-size:21px}.deal p{font-size:15px;margin-top:12px}
-.fort{margin-top:12px}.fort small{display:inline;margin-left:4px}
+.nodeal{background:#fff;border:3px solid var(--ink);font-weight:700;margin-top:12px}.fort{margin-top:12px}.fort small{display:inline;margin-left:4px}
 .fort div{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;margin-top:5px}
 .fort button{padding:0;font-size:14.5px;font-weight:600;background:var(--soft);color:var(--mute)}.fort button[aria-pressed=true]{background:var(--ink);color:#fff}
 .ex{display:grid;grid-template-columns:1fr 1fr;gap:8px}.ex select,.ex button{grid-column:1/-1}.ex label{margin:0;font-weight:500}

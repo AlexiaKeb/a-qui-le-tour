@@ -12,10 +12,10 @@ const COLORS = ['#ffcf33', '#ff7a59', '#8fb4ff', '#5fd6a8', '#cda6ff', '#ff9ec7'
 /* Fréquence : 0 = une fois, 100 = jours choisis (t.wd), 1000 + n = tous les n mois, sinon nombre de jours */
 const FREQ = [[0, 'Une seule fois'], [1, 'Tous les jours'], [100, 'Certains jours de la semaine'], [2, 'Tous les 2 jours'], [3, 'Tous les 3 jours'], [7, 'Chaque semaine'], [14, 'Toutes les 2 semaines'], [28, 'Toutes les 4 semaines'], [1001, 'Tous les mois'], [1003, 'Tous les 3 mois'], [1006, 'Tous les 6 mois'], [1012, 'Tous les ans']];
 const DAYS = ['lun', 'mar', 'mer', 'jeu', 'ven', 'sam', 'dim'], LONG = ['lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi', 'dimanche'];
-/* Tâches proposées : nom, fréquence, 1 = chaque ado fait la sienne */
+/* Tâches proposées : nom, fréquence, 1 = chacun fait la sienne */
 const PRESETS = [['Sortir les poubelles', 7], ['Vider le lave-vaisselle', 1], ['Débarrasser la table', 1], ['Ranger sa chambre', 7, 1], ['Descendre son linge sale', 3, 1], ["Passer l'aspirateur", 7], ['Nettoyer la salle de bain', 7], ['Nettoyer les toilettes', 7], ['Faire les courses', 7], ['Préparer le dîner', 7], ['Étendre le linge', 3], ['Sortir le chien', 1], ['Changer la litière', 2], ['Changer ses draps', 14, 1], ['Tondre la pelouse', 14]];
-const EXCUSES = ["J'allais le faire", "C'était pas mon tour", "J'avais pas vu", "J'ai trop de devoirs", 'Je finis ma partie', "J'étais fatigué", 'Aucune, silence total'];
-const REWARDS = ['La sortie du samedi', "L'argent de poche", 'La console le week-end', 'Le téléphone le soir', 'Inviter des potes', 'Choisir le film et le repas'];
+const EXCUSES = ["J'allais le faire", "C'était pas mon tour", "J'avais pas vu", "J'ai trop de travail", 'Je finis ma partie', "J'étais fatigué", 'Aucune, silence total'];
+const REWARDS = ['Zéro remarque pendant une semaine', 'La sortie du samedi', "L'argent de poche", 'La voiture le week-end', 'Inviter des amis', 'Le choix du film et du repas'];
 
 /* Dates locales au format AAAA-MM-JJ */
 const pad = n => String(n).padStart(2, '0');
@@ -45,7 +45,8 @@ const blank = () => ({ v: 1, name: '', people: [], tasks: [], log: [], ready: fa
 let S = blank(), tab = 'todo', undo = null, saveFailed = false;
 try { const x = JSON.parse(localStorage.getItem(KEY)); if (x && x.v === 1) S = x; } catch (e) {}
 if (S.pick) S.pick = S.pick.filter(x => typeof x === 'string');
-S.people.forEach(p => { p.role ||= 'adulte'; });
+/* Un deal, c'est une récompense choisie (p.reward). N'importe qui peut en avoir un. */
+S.people.forEach(p => { if (p.role === 'adulte') delete p.reward; delete p.role; });
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); saveFailed = false; } catch (e) { saveFailed = true; } };
 const person = id => S.people.find(p => p.id === id);
 const nameOf = id => person(id)?.name || 'Ancien membre';
@@ -105,7 +106,7 @@ function plan(t, days) {
 }
 /* Le deal : une récompense, un nombre de jokers par semaine. Un oubli ou un retard = un joker. */
 function deal(p) {
-  if (p.role !== 'ado' || !p.reward) return null;
+  if (!p.reward) return null;
   const mon = monday(today()), all = p.jokers ?? 1;
   const used = S.log.filter(x => x.by === p.id && x.at >= mon && (x.st === 'miss' || x.st === 'late')).length + S.tasks.filter(t => t.turn === p.id && t.due < today()).length;
   return { used, all, left: all - used, lost: used > all };
@@ -114,9 +115,9 @@ function dealText(p) {
   const k = deal(p); if (!k) return '';
   return `${p.reward} : ` + (k.lost ? 'perdu cette semaine. On remet tout à zéro lundi.' : k.left ? `encore en jeu. Reste ${pl(k.left, 'joker')}.` : 'encore en jeu, mais plus aucun joker.');
 }
-function addPerson(name, role) {
+function addPerson(name) {
   const used = S.people.map(p => p.c); let c = COLORS.findIndex((_, i) => !used.includes(i)); if (c < 0) c = S.people.length;
-  const p = { id: rid(), name, c, role, away: false }; if (role === 'ado') { p.reward = REWARDS[0]; p.jokers = 1; }
+  const p = { id: rid(), name, c, away: false };
   if (S.ready) S.tasks.forEach(t => { if (t.every && t.who.length > 1 && S.people.every(q => t.who.includes(q.id))) t.who.push(p.id); });
   S.people.push(p);
 }
@@ -133,8 +134,8 @@ function dropPerson(id) {
 function start(names) {
   S.tasks = [];
   const mk = (name, every, who) => { const i = S.tasks.length; S.tasks.push({ id: rid(), name, every, who, turn: who[i % who.length], due: plus(today(), every < 7 ? 0 : i % 6) }); };
-  const kids = S.people.filter(p => p.role === 'ado'), all = S.people.map(p => p.id);
-  PRESETS.filter(p => names.includes(p[0])).forEach(([n, e, own]) => own ? (kids.length ? kids : S.people).forEach(p => mk(n, e, [p.id])) : mk(n, e, [...all]));
+  const all = S.people.map(p => p.id);
+  PRESETS.filter(p => names.includes(p[0])).forEach(([n, e, own]) => own ? all.forEach(id => mk(n, e, [id])) : mk(n, e, [...all]));
   delete S.pick; S.ready = true;
 }
 const sorted = l => [...l].sort((a, b) => a.due < b.due ? -1 : a.due > b.due ? 1 : (a.hour || 24) - (b.hour || 24));
@@ -286,8 +287,8 @@ function year() {
 
 /* Les habitants */
 function people() {
-  return S.people.map(p => `<div class="row">${chip(p.id)}<span class="n">${esc(p.name)}<small>${p.role === 'ado' ? 'Ado' : 'Adulte'}, ${low(presence(p))}</small></span><button class="alt" data-a="pers" data-id="${p.id}" aria-label="Régler ${esc(p.name)}">Régler</button></div>`).join('')
-    + `<form data-f="person" class="add"><input id="pname" maxlength="20" autocomplete="off" placeholder="${S.people.length ? 'Un autre prénom' : 'Votre prénom'}" aria-label="Prénom"><button class="alt" value="adulte">+ Adulte</button><button class="alt" value="ado">+ Ado</button></form>`;
+  return S.people.map(p => `<div class="row">${chip(p.id)}<span class="n">${esc(p.name)}<small>${presence(p)}${p.reward ? ', un deal en cours' : ''}</small></span><button class="alt" data-a="pers" data-id="${p.id}" aria-label="Régler ${esc(p.name)}">Régler</button></div>`).join('')
+    + `<form data-f="person" class="add"><input id="pname" maxlength="20" autocomplete="off" placeholder="${S.people.length ? 'Un autre prénom' : 'Votre prénom'}" aria-label="Prénom"><button class="alt">Ajouter</button></form>`;
 }
 let ed = null;
 const PRE = { on: () => null, w1: () => [1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0], we: () => [0, 0, 0, 0, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0] };
@@ -296,8 +297,7 @@ function persSheet() {
   const lab = i => r.iso ? `Semaines ${i ? 'impaires' : 'paires'}` : i ? 'Semaine prochaine' : 'Cette semaine';
   const range = i => r.iso ? (isoWeek(mon) % 2 === i ? 'en ce moment' : '') : `du ${fmt(plus(mon, i * 7), { day: 'numeric' })} au ${fmt(plus(mon, i * 7 + 6), { day: 'numeric', month: 'short' })}`;
   open(`<h2>${esc(p.name)}</h2><form data-f="pers"><label for="en">Prénom</label><input id="en" maxlength="20" required value="${esc(p.name)}">
-    <div class="chips" style="margin:12px 0 0">${[['ado', 'Ado'], ['adulte', 'Adulte']].map(([i, n]) => `<button type="button" data-a="role" data-id="${i}" aria-pressed="${p.role === i}">${n}</button>`).join('')}</div>
-    ${p.role === 'ado' ? `<div class="deal"><h3>Le deal</h3><label for="rw">Si la semaine est tenue, il ou elle garde</label><input id="rw" maxlength="50" list="rws" value="${esc(p.reward)}" placeholder="La sortie du samedi"><datalist id="rws">${REWARDS.map(x => `<option value="${esc(x)}">`).join('')}</datalist><label for="jn">Jokers par semaine</label><select id="jn">${[0, 1, 2, 3].map(n => `<option value="${n}" ${n === (p.jokers ?? 1) ? 'selected' : ''}>${n || 'Aucun'}</option>`).join('')}</select><p>Un oubli ou un retard coûte un joker. Sans joker, l'oubli suivant fait perdre la semaine. On repart à zéro le lundi. Décidez-le ensemble avant : c'est ce qui évite la dispute après.</p></div>` : ''}
+    ${p.reward != null ? `<div class="deal"><h3>Le deal</h3><label for="rw">Si la semaine est tenue, à la clé</label><input id="rw" required maxlength="50" list="rws" value="${esc(p.reward)}" placeholder="La sortie du samedi"><datalist id="rws">${REWARDS.map(x => `<option value="${esc(x)}">`).join('')}</datalist><label for="jn">Jokers par semaine</label><select id="jn">${[0, 1, 2, 3].map(n => `<option value="${n}" ${n === (p.jokers ?? 1) ? 'selected' : ''}>${n || 'Aucun'}</option>`).join('')}</select><p>Un oubli ou un retard coûte un joker. Sans joker, l'oubli suivant fait perdre la semaine. On repart à zéro le lundi. Décidez-le ensemble avant : c'est ce qui évite la dispute après.</p><button type="button" class="nodeal" data-a="nodeal">Retirer le deal</button></div>` : `<div class="deal"><h3>Un deal ?</h3><p>Une semaine tenue, quelque chose à la clé. Ça marche à tout âge, et ce n'est pas obligatoire.</p><button type="button" class="nodeal" data-a="newdeal">Proposer un deal</button></div>`}
     <p class="lab">Quand est-il ou elle à la maison ?</p><div class="chips">${[['on', 'Toujours'], ['w1', '1 semaine sur 2'], ['we', '1 week-end sur 2'], ['off', 'Absent pour le moment']].map(([i, n]) => `<button type="button" data-a="pre" data-id="${i}" aria-pressed="${k === i}">${n}</button>`).join('')}</div>
     ${r && !p.away ? `<p class="mute">Touchez les jours pour les changer. Le rythme se répète toutes les 2 semaines.</p>${[0, 1].map(w => `<div class="fort"><b>${lab(w)} <small>${range(w)}</small></b><div>${DAYS.map((n, j) => `<button type="button" data-a="slot" data-id="${w * 7 + j}" aria-pressed="${!!r.on[w * 7 + j]}">${n}</button>`).join('')}</div></div>`).join('')}
       <div class="chips" style="margin-top:12px"><button type="button" data-a="flip">Inverser les 2 semaines</button><button type="button" data-a="par" aria-pressed="${!!r.iso}">Semaines paires et impaires</button></div>
@@ -312,7 +312,7 @@ const redo = f => { grab(); f(ed); persSheet(); };
 
 function setup() {
   const pick = S.pick || (S.pick = []);
-  return `<h2>Qui vit là ?</h2>${people()}
+  return `<h2>Qui participe ?</h2><p class="mute">Mettez-vous dans la liste, ou pas : l'appli marche dans les deux cas. Garde alternée et deal se règlent ensuite.</p>${people()}
     <h2>Ce qui ne se fait pas tout seul</h2><div class="chips">${PRESETS.map(p => `<button data-a="pick" data-id="${esc(p[0])}" aria-pressed="${pick.includes(p[0])}">${esc(p[0])}</button>`).join('')}</div>
     <div class="acts"><button class="go full" data-a="start">C'est écrit, on y va</button><button class="full" data-a="demo">Voir un exemple</button></div>`;
 }
@@ -383,7 +383,7 @@ const ACT = {
   done(id) { const t = task(id); if (t) markDone(t, t.turn); },
   by(id, b) { const t = task(b.dataset.t); if (t) markDone(t, id); },
   miss(id) {
-    const t = task(id), p = person(t.turn); if (p.role !== 'ado') return markMiss(t);
+    const t = task(id), p = person(t.turn);
     open(`<h2>Et l'excuse, cette fois ?</h2><p class="mute">${esc(p.name)}, ${esc(low(t.name))}</p><div class="excs">${EXCUSES.map((e, i) => `<button data-a="excuse" data-id="${i}" data-t="${id}">${esc(e)}</button>`).join('')}</div>`);
   },
   excuse(i, b) { markMiss(task(b.dataset.t), EXCUSES[i]); },
@@ -426,7 +426,8 @@ const ACT = {
   toggle(id, b) { b.setAttribute('aria-pressed', b.getAttribute('aria-pressed') !== 'true'); },
   del(id) { const old = copy(S), t = task(id); S.tasks = S.tasks.filter(x => x !== t); close(); commit(); toast(`« ${t.name} » supprimé.`, old); },
   pers(id) { ed = copy(person(id)); if (ed.rot && !ed.rot.iso) { const m = monday(today()); ed.rot = { from: m, on: Array.from({ length: 14 }, (_, i) => ed.rot.on[slot(ed, plus(m, i))]) }; } close(); persSheet(); },
-  role(id) { redo(p => { p.role = id; if (id === 'ado') { p.reward ||= REWARDS[0]; p.jokers ??= 1; } }); },
+  newdeal() { redo(p => { p.reward = REWARDS[0]; p.jokers ??= 1; }); },
+  nodeal() { redo(p => { delete p.reward; }); },
   pre(id) { redo(p => { p.away = id === 'off'; if (p.away) return; const on = PRE[id](); if (!on) { delete p.rot; return; } p.rot = p.rot?.iso ? { iso: true, on } : { from: monday(today()), on }; }); },
   slot(i) { redo(p => { p.rot.on[i] = p.rot.on[i] ? 0 : 1; }); },
   flip() { redo(p => { p.rot.on = [...p.rot.on.slice(7), ...p.rot.on.slice(0, 7)]; }); },
@@ -451,15 +452,16 @@ const ACT = {
   },
   pick(id) { const k = S.pick.indexOf(id); k < 0 ? S.pick.push(id) : S.pick.splice(k, 1); stay(commit); },
   start() {
-    if (S.people.length < 2) return toast('Ajoutez au moins deux prénoms. Seul, le débat est vite réglé.');
+    if (!S.people.length) return toast('Ajoutez au moins un prénom. Les tâches ne vont pas se choisir quelqu\'un.');
     if (!S.pick.length) return toast('Choisissez au moins une tâche.');
     start(S.pick); tab = 'todo'; commit(); scrollTo(0, 0);
   },
   demo() {
-    S = blank(); S.name = 'Exemple'; [['Sophie', 'adulte'], ['Marc', 'adulte'], ['Hugo', 'ado'], ['Inès', 'ado']].forEach(x => addPerson(...x));
+    S = blank(); S.name = 'Exemple'; ['Sophie', 'Marc', 'Hugo', 'Inès'].forEach(addPerson);
     const [so, ma, hu, ine] = S.people, V = 'Vider le lave-vaisselle', T = 'Débarrasser la table', C = 'Ranger sa chambre';
     start(['Sortir les poubelles', V, T, C, "Passer l'aspirateur", 'Nettoyer la salle de bain', 'Faire les courses']);
-    ine.rot = { from: monday(today()), on: PRE.w1() }; ine.reward = "L'argent de poche"; ine.jokers = 2;
+    ine.rot = { from: monday(today()), on: PRE.w1() }; ine.reward = "L'argent de poche"; ine.jokers = 2; hu.reward = 'La voiture le week-end'; hu.jokers = 1;
+    S.tasks = S.tasks.filter(t => t.name !== C || t.turn === hu.id || t.turn === ine.id);
     Object.assign(S.tasks[0], { turn: hu.id, due: plus(today(), -1), rem: 2 }); Object.assign(S.tasks[1], { turn: ine.id, hour: 20 }); Object.assign(S.tasks[2], { turn: ma.id, hour: 21 });
     S.tasks.push({ id: rid(), name: 'Changer le pneu du scooter', every: 0, due: plus(today(), 11), who: [hu.id], turn: hu.id }, { id: rid(), name: 'Entretien de la chaudière', every: 1012, dom: +plus(today(), 40).slice(8), due: plus(today(), 40), who: [so.id, ma.id], turn: ma.id });
     [[hu, 'Sortir les poubelles', 'miss', 22, 0], [hu, C, 'miss', 19, 0], [ine, V, 'ok', 18], [so, 'Faire les courses', 'ok', 17], [hu, V, 'late', 16], [ma, T, 'ok', 15], [ine, C, 'miss', 14, 3], [hu, "Passer l'aspirateur", 'miss', 13, 4], [so, 'Nettoyer la salle de bain', 'ok', 12], [hu, T, 'ok', 11], [ma, V, 'late', 10], [ine, T, 'ok', 9], [hu, C, 'miss', 9, 0], [so, V, 'ok', 8]]
@@ -474,9 +476,10 @@ const ACT = {
 document.addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (b) ACT[b.dataset.a](b.dataset.id, b); });
 document.addEventListener('submit', e => {
   e.preventDefault(); const f = e.target, err = m => { $('terr').textContent = m; };
-  if (f.dataset.f === 'person') { const v = $('pname').value.trim(); if (!v) return $('pname').focus(); addPerson(v, e.submitter?.value || 'ado'); stay(commit); }
+  if (f.dataset.f === 'person') { const v = $('pname').value.trim(); if (!v) return $('pname').focus(); addPerson(v); stay(commit); $('pname').focus({ preventScroll: true }); }
   if (f.dataset.f === 'pers') {
     grab(); if (!ed.name) return err('Donnez un prénom.');
+    if (ed.reward === '') return err('Indiquez ce qu\'il y a à la clé du deal.');
     if (ed.rot && !ed.rot.on.some(Boolean)) return err('Cochez au moins un jour de présence.');
     if ($('xf').value || $('xt').value) return err("Touchez « Ajouter ces dates » avant d'enregistrer.");
     S.people[S.people.findIndex(p => p.id === ed.id)] = ed; close(); stay(commit);
