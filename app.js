@@ -396,6 +396,8 @@ async function join(hash) {
   return true;
 }
 let joining = null;
+/* Appareils de l'éditrice : jamais comptés dans les statistiques */
+function notMe() { CNT.moi(); history.replaceState(null, '', location.pathname + location.search); open('<h2>C\'est noté</h2><p>Les visites de ce téléphone ne sont plus comptées dans les statistiques.</p>'); }
 const go = id => { H.cur = id; saveH(); location.reload(); };
 
 /* Calendrier */
@@ -517,7 +519,7 @@ function markDone(t, by) {
   const old = copy(S), c = claimOf(t), rest = crew(t.turn).filter(id => !isIn(by, id)), other = !crew(by).some(id => isIn(t.turn, id));
   if (rest.length) note(t, rest.join('+'), 'miss', `fait par ${nameOf(by)}`);
   note(t, by, !other && (c && !c.ex ? c.at : today()) > t.due ? 'late' : 'ok');
-  const n = finish(t); close(); commit(); stamp(STAMPS[S.log.length % STAMPS.length]);
+  CNT.add(['t']); const n = finish(t); close(); commit(); stamp(STAMPS[S.log.length % STAMPS.length]);
   toast((other ? `Noté. Merci ${nameOf(by)}.` : YES[S.log.length % YES.length]) + (n ? ` Ensuite : ${nameOf(n[1])}, ${on(n[0])}.` : ''), old);
 }
 function markMiss(t, ex) {
@@ -601,7 +603,7 @@ const ACT = {
   async share2(_, b) {
     const me = $('sm').value; S.open = D.querySelector('[data-a=so][aria-pressed=true]').dataset.id === '1'; b.disabled = true; b.textContent = 'Un instant…';
     try {
-      const { id, k } = await window.NET.create(S, me); H.list[id] = { k, me, mgr: true, name: S.name }; H.cur = id; H.fresh = true; saveH();
+      const { id, k } = await window.NET.create(S, me); CNT.add(['g']); H.list[id] = { k, me, mgr: true, name: S.name }; H.cur = id; H.fresh = true; saveH();
       localStorage.setItem(`${KEY}:${id}`, JSON.stringify(S)); localStorage.removeItem(KEY); location.reload();
     } catch (e) { b.disabled = false; b.textContent = 'Réessayer'; toast('Le partage n\'a pas marché. Vérifiez la connexion.'); }
   },
@@ -613,11 +615,12 @@ const ACT = {
   async iam(pid) {
     const { id, k, name } = joining;
     try { await window.NET.member(id, pid); } catch (e) { return toast('Ça n\'a pas marché. Réessayez.'); }
+    if (!H.list[id]) CNT.add(['j']);
     H.list[id] = { ...H.list[id], me: pid, name, ...(k ? { k, mgr: true } : {}) }; go(id);
   },
   async whoami() { joining = { id: H.cur, name: S.name }; open(`<h2>Vous êtes qui ?</h2><div class="acts">${S.people.map(p => `<button class="alt full" data-a="iam" data-id="${p.id}">${esc(p.name)}</button>`).join('')}</div>`); },
   paste() { open(`<h2>Rejoindre une maison</h2><label for="pl">Collez le lien reçu</label><input id="pl" autocomplete="off" placeholder="https://…"><div class="acts"><button class="go full" data-a="pasted">Rejoindre</button></div>`); },
-  async pasted() { if (!/maison=[a-z0-9]{20}/.test($('pl').value)) return toast('Ce lien ne mène à aucune maison.'); join($('pl').value); },
+  async pasted() { if (/#moi$/.test($('pl').value.trim())) return notMe(); if (!/maison=[a-z0-9]{20}/.test($('pl').value)) return toast('Ce lien ne mène à aucune maison.'); join($('pl').value); },
   go(id) { if (id !== H.cur) go(id); else close(); },
   async bell(_, b) {
     if (!canPush()) return open(iPhone ? '<h2>Une étape avant</h2><p>Sur iPhone, les notifications ne marchent que depuis l\'écran d\'accueil.</p><ol class="how"><li>Touchez « Copier le lien » ci-dessous.</li><li>Touchez le bouton Partager du navigateur (le carré avec une flèche), puis « Sur l\'écran d\'accueil ».</li><li>Ouvrez l\'appli depuis sa nouvelle icône et touchez « Rejoindre une maison avec un lien », tout en bas, et collez-le.</li><li>Touchez à nouveau « Activer les notifications ».</li></ol><div class="msg" id="msg">' + esc(link(home().k ? `${H.cur}.${home().k}` : H.cur)) + '</div><div class="acts"><button class="go full" data-a="copy">Copier le lien</button></div>' : "<h2>Pas sur ce navigateur</h2><p>Ouvrez l'appli dans Chrome, Edge, Firefox ou Safari, hors navigation privée.</p>");
@@ -627,7 +630,7 @@ const ACT = {
     try {
       const k = await window.NET.pushKey(), r = await sw(); if (!k) throw 0;
       const s = await r.pushManager.getSubscription() || await r.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: k });
-      await window.NET.bell(H.cur, s.toJSON()); home().bell = true; saveH(); bells[uid] = true; stay(draw);
+      await window.NET.bell(H.cur, s.toJSON()); home().bell = true; saveH(); bells[uid] = true; stay(draw); CNT.once('b');
       r.showNotification("C'est branché.", { body: "À partir de maintenant, « j'avais pas vu » ne marche plus.", icon: 'icon-192.png', badge: 'badge.png' });
     } catch (e) { stay(draw); toast("Ça n'a pas marché. Vérifiez la connexion et réessayez."); }
   },
@@ -751,7 +754,7 @@ const ACT = {
   start() {
     if (!S.people.length) return toast('Ajoutez au moins un prénom. Les tâches ne vont pas se choisir quelqu\'un.');
     if (!S.pick.length && !S.keep?.length) return toast('Choisissez au moins une tâche.');
-    start(S.pick); tab = 'todo'; commit(); scrollTo(0, 0);
+    start(S.pick); tab = 'todo'; commit(); scrollTo(0, 0); CNT.once('c');
   },
   demo() {
     S = blank(); S.name = 'Exemple'; ['Sophie', 'Marc', 'Hugo', 'Inès'].forEach(addPerson);
@@ -842,7 +845,7 @@ async function fresh() {
 }
 setTimeout(fresh, 1500); setInterval(() => document.hidden || fresh(), 3e5);
 document.addEventListener('visibilitychange', () => document.hidden || fresh()); addEventListener('pageshow', e => e.persisted && fresh());
-draw(); connect();
+CNT.visit(/maison=/.test(location.hash)); draw(); connect(); if (location.hash === '#moi') notMe();
 if (H.fresh) { delete H.fresh; saveH(); ACT.invite(); }
 join(location.hash); addEventListener('hashchange', () => join(location.hash));
 }

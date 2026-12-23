@@ -1,4 +1,4 @@
-/* Partage entre téléphones (Firebase). Rien n'est chargé ni envoyé tant qu'une maison n'est pas partagée. */
+/* Partage entre téléphones (Firebase). Le contenu d'une maison n'est envoyé que si elle est partagée. */
 {
 const V = 'https://www.gstatic.com/firebasejs/11.0.2/';
 let ready;
