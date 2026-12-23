@@ -287,11 +287,11 @@ function soon(p) {
 }
 function band(p) {
   const l = sorted(S.tasks.filter(t => isIn(t.turn, p.id))), d = l.filter(t => gap(t.due) <= 0), k = deal(p), inn = here(p, today()), b = !inn && back(p);
-  return `<section class="band ${inn ? '' : 'out'}" style="--c:${colorOf(p.id)}"><div class="w"><div class="bh"><h2>${esc(p.name)}</h2>${k && inn && k.all ? jk(k) : ''}</div>
-    ${!inn ? `<p>Pas là${b ? `, retour ${esc(on(b))}` : ''}. Aucun tour en attendant.</p>` : k ? `<p>${esc(dealText(p))}</p>` : ''}
+  return `<section class="band ${inn ? '' : 'out'}" style="--c:${colorOf(p.id)}"><div class="w"><div class="in"><div class="bh"><h2>${esc(p.name)}</h2>${k && inn && k.all ? jk(k) : ''}${inn ? '' : `<span class="gone">Pas là${b ? `, retour ${esc(on(b))}` : ''}</span>`}</div>
+    ${!inn ? '' : k ? `<p>${esc(dealText(p))}</p>` : ''}
     ${d.map(t => job(t, p)).join('')}
-    ${did(p)}${inn && !d.length && !did(p) ? "<p class=\"free\">Rien à faire aujourd'hui.</p>" : ''}${soon(p)}
-    ${inn && can() ? `<button class="lk" data-a="send" data-id="${p.id}">Lui envoyer sa semaine</button>` : ''}</div></section>`;
+    ${did(p)}${inn && !d.length && !did(p) ? "<p class=\"free\">Rien à faire aujourd'hui.</p>" : ''}${inn ? soon(p) : soon(p) && `<details><summary>Ses tâches au retour</summary>${soon(p).replace('<h3>À venir</h3>', '')}</details>`}
+    ${inn && can() ? `<button class="lk" data-a="send" data-id="${p.id}">Lui envoyer sa semaine</button>` : ''}</div></div></section>`;
 }
 const chip = id => `<span class="sq" style="background:${colorOf(id)}"></span>`;
 const line = (a, b, id, r, c) => `<div class="row">${chip(id)}<span class="n">${esc(a)}<small>${esc(b)}</small></span><span class="mute">${esc(r)}${c ? `<br>${c}` : ''}</span></div>`;
