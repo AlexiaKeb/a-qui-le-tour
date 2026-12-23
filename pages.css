@@ -23,7 +23,7 @@ nav{display:flex;align-items:center;justify-content:space-between;gap:12px;paddi
 .bub::before{content:'';position:absolute;left:-13px;top:50%;width:18px;height:18px;margin-top:-9px;background:#fff;border:solid var(--ink);border-width:0 0 4px 4px;transform:rotate(45deg)}
 .phone{border:9px solid var(--ink);border-radius:38px;overflow:hidden;background:#fff;max-width:330px;width:100%;margin:0 auto}.phone img{display:block;width:100%;height:auto}
 .hero .phone{border-bottom:0;border-radius:38px 38px 0 0;aspect-ratio:3/5;align-self:end;margin-top:20px}
-.four{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:18px;margin-top:30px}.four article{background:var(--c);border:4px solid var(--ink);border-radius:20px;padding:22px 20px}
+.four{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px;margin-top:30px}.four article{background:var(--c);border:4px solid var(--ink);border-radius:20px;padding:22px 20px}
 .duo{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,.8fr);gap:56px;align-items:center}.duo p{font-size:20px;max-width:32em}.duo .phone{aspect-ratio:4/6}.rev>div:first-child{order:2}
 .crowd{list-style:none;padding:0;margin:34px 0 0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:26px}.crowd li{display:flex;flex-direction:column;justify-content:flex-end;gap:20px}.crowd .pic{order:2;width:78%;margin:0 auto}.crowd li:nth-child(2n) .pic{animation-delay:-1.2s}
 .crowd .bub::before{left:50%;top:auto;bottom:-13px;margin:0 0 0 -9px;transform:rotate(-45deg)}

@@ -786,11 +786,11 @@ const ACT = {
   /* La règle, visible par tout le monde. À garder en accord avec deal(), markDone() et settle(). */
   rules() {
     const l = S.people.filter(p => deal(p)), ul = a => `<ul class="how">${a.map(x => `<li>${x}</li>`).join('')}</ul>`;
-    open(`<h2>La règle des jokers</h2><p>Un joker, c'est le droit à un raté dans la semaine sans perdre sa récompense. Seuls ceux qui ont une récompense en jeu ont des jokers.</p>
+    open(`<h2>La règle des jokers</h2><p>Un joker, c'est le droit à un oubli dans la semaine sans perdre sa récompense. Seuls ceux qui ont une récompense en jeu ont des jokers.</p>
       ${l.length ? `<p class="lab">En ce moment</p><ul class="how">${l.map(p => `<li><b>${esc(p.name)}</b> : ${pl(deal(p).all, 'joker')} par semaine. ${esc(dealText(p))}</li>`).join('')}</ul>` : ''}
       <p class="lab">Ce qui coûte un joker</p>${ul(['Une tâche marquée « Pas fait », même avec une excellente excuse.', 'Une tâche en retard, dès le lendemain du jour prévu, même si elle est faite ensuite.', "Une tâche faite par quelqu'un d'autre à sa place.", 'Partir de la maison sans avoir fait sa tâche en retard.', "À plusieurs, si ce n'est pas fait : un joker chacun. Si un seul a travaillé, seuls les autres le perdent."])}
       <p class="lab">Ce qui ne coûte rien</p>${ul(["Échanger son tour avant.", "Être absent, si c'est noté dans l'appli.", "Attendre la validation, quand on a dit « C'est fait » à temps.", "Dépasser l'heure limite, si c'est fait le jour même."])}
-      <p class="lab">Et après ?</p><p>Sans joker, le raté suivant fait perdre la semaine. Tout repart à zéro le lundi, mais une tâche encore en retard ce jour-là compte dans la nouvelle semaine.</p><div class="acts"><button class="go full" data-a="close">Compris</button></div>`);
+      <p class="lab">Et après ?</p><p>Sans joker, l'oubli suivant fait perdre la semaine. Tout repart à zéro le lundi, mais une tâche encore en retard ce jour-là compte dans la nouvelle semaine.</p><div class="acts"><button class="go full" data-a="close">Compris</button></div>`);
   },
   reset() {
     const b = (k, t, d) => `<button class="alt full pick" data-a="wipe" data-id="${k}"><b>${t}</b><small>${d}</small></button>`;
