@@ -1,4 +1,4 @@
-/* Lancé par GitHub toutes les 30 minutes. Le journal est public : n'y écrire aucun prénom, aucune tâche, aucun code. */
+/* Lancé par GitHub toutes les 10 minutes si GitHub suit. Le journal est public : n'y écrire aucun prénom, aucune tâche, aucun code. */
 import { initializeApp, cert } from 'firebase-admin/app';
 import { getFirestore, FieldValue } from 'firebase-admin/firestore';
 import webpush from 'web-push';
