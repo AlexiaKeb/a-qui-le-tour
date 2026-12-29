@@ -40,3 +40,9 @@ window.CNT = (() => {
     isMoi: () => !!get()?.moi
   };
 })();
+/* Compteurs de la pub Agent Estimation : affichage, clic « Estimer mon bien », clic téléphone */
+(() => { let vu = false;
+  const go = () => { new MutationObserver(() => { if (!vu && document.getElementById('aepop')) { vu = true; window.CNT.add(['ad_v']); } }).observe(document.body, { childList: true }); };
+  document.body ? go() : addEventListener('DOMContentLoaded', go);
+  document.addEventListener('click', e => { const a = e.target.closest && e.target.closest('#aepop a'); if (a) window.CNT.add([/^tel:/.test(a.getAttribute('href') || '') ? 'ad_t' : 'ad_c']); }, true);
+})();
